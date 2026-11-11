@@ -292,8 +292,10 @@ test('13 error field focus retains red border with neutral ring', async ({ page 
   await qty.fill('0')
   await page.keyboard.press('Tab')
   await qty.focus()
-  const s = await computed(qty, ['borderColor', 'outlineColor'])
-  expect(s.borderColor).toBe('rgb(185, 28, 28)')
+  // border-color transitions on the error state (var(--motion-fast)); a read
+  // right after focus() can sample mid-transition, so poll for the settled value.
+  await expect.poll(async () => (await computed(qty, ['borderColor'])).borderColor).toBe('rgb(185, 28, 28)')
+  const s = await computed(qty, ['outlineColor'])
   expect(s.outlineColor).toBe('rgb(95, 99, 104)')
 })
 

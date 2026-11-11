@@ -1,5 +1,14 @@
 import { expect, test, type Page } from './fixtures'
 import { AUTH_FILE, createApiClient, seedCatalog, seedProduct, uniqueSuffix } from './helpers'
+import {
+  expectEntranceAnimation,
+  expectNoMotionGaps,
+  installAnimationProbe,
+  startFrameRecorder,
+  stopFrameRecorder,
+  waitForPanelSettled,
+  waitForRecorderSample,
+} from './support'
 
 test.use({ storageState: AUTH_FILE })
 
@@ -77,6 +86,67 @@ test.describe('Menú flotante (full stack)', () => {
       expect(box!.y + box!.height).toBeLessThanOrEqual(720)
       expect(box!.x).toBeGreaterThanOrEqual(0)
       expect(box!.x + box!.width).toBeLessThanOrEqual(1280)
+    } finally {
+      await api.dispose()
+    }
+  })
+})
+
+// --- Motion guards -----------------------------------------------------------
+
+// ProductDropdown portals its panel with the productDropdownIn keyframes
+// (120ms) and closes by unmounting, so only the entrance has frames to sample.
+const PRODUCT_PANEL = '[data-floating-menu]'
+
+test.describe('Dropdown de producto (movimiento)', () => {
+  test('entra sin huecos de opacidad ni saltos de posición y cierra limpio', async ({ page }) => {
+    const api = await createApiClient()
+    const suffix = uniqueSuffix()
+    try {
+      const catalog = await seedCatalog(api, suffix)
+      await seedProduct(api, catalog, { name: `Producto flotante ${suffix}`, stock_quantity: 5 })
+
+      await page.setViewportSize({ width: 1280, height: 720 })
+      await page.goto('/#/inventory/create')
+      await expect(page.getByRole('heading', { name: 'Registro de producto' })).toBeVisible()
+      await settleLayout(page)
+
+      // Last "Seleccionar" trigger on the create form is "Unidad de medida".
+      await installAnimationProbe(page)
+      await startFrameRecorder(page, PRODUCT_PANEL)
+      await page.getByRole('button', { name: 'Seleccionar', exact: true }).last().click()
+      await expectEntranceAnimation(page, 'productDropdownIn')
+      await waitForPanelSettled(page, PRODUCT_PANEL)
+      await waitForRecorderSample(page)
+      expectNoMotionGaps(await stopFrameRecorder(page))
+
+      // The search input is autofocused, so Escape reaches the panel handler.
+      await page.keyboard.press('Escape')
+      await expect(page.locator(PRODUCT_PANEL)).toHaveCount(0)
+    } finally {
+      await api.dispose()
+    }
+  })
+
+  test('(reduce) abre en estado final sin animación', async ({ page }) => {
+    const api = await createApiClient()
+    const suffix = uniqueSuffix()
+    try {
+      const catalog = await seedCatalog(api, suffix)
+      await seedProduct(api, catalog, { name: `Producto flotante ${suffix}`, stock_quantity: 5 })
+
+      await page.emulateMedia({ reducedMotion: 'reduce' })
+      await page.setViewportSize({ width: 1280, height: 720 })
+      await page.goto('/#/inventory/create')
+      await expect(page.getByRole('heading', { name: 'Registro de producto' })).toBeVisible()
+
+      await page.getByRole('button', { name: 'Seleccionar', exact: true }).last().click()
+      const panel = page.locator(PRODUCT_PANEL)
+      await expect(panel).toBeVisible()
+      await expect(panel).toHaveCSS('opacity', '1')
+
+      await page.keyboard.press('Escape')
+      await expect(panel).toHaveCount(0)
     } finally {
       await api.dispose()
     }

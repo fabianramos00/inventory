@@ -2,13 +2,20 @@ import { expect, test, type Page } from './fixtures'
 import {
   bootstrap,
   client,
+  expectEntranceAnimation,
+  expectNoMotionGaps,
   getCalls,
+  installAnimationProbe,
   mockApi,
   order,
   provider,
   sale,
   salesStats,
+  startFrameRecorder,
+  stopFrameRecorder,
   user,
+  waitForPanelSettled,
+  waitForRecorderSample,
   type ApiCall,
   type Routes,
 } from './support'
@@ -276,4 +283,79 @@ test('Pedidos: proveedor, estados y rango de fechas envían los parámetros espe
     max_date: '2026-03-02T04:59:59.999Z',
   })
   await expect(page.getByRole('table').getByText('Proveedor Central')).toBeVisible()
+})
+
+// --- Motion guards -----------------------------------------------------------
+// The calendar popover (calendarIn, 120ms) and the filter dropdowns
+// (dropdownSlideDown, 120ms) close by unmounting, so there is no exit
+// animation to sample; the close assertions only require a clean detach.
+
+const CALENDAR_POPOVER = 'div[class*="calendarPopover"]'
+const DROPDOWN = '[data-floating-menu]'
+
+test('Ventas: la apertura del calendario no deja huecos de opacidad ni saltos de posición', async ({ page }) => {
+  await bootstrap(page)
+  await mockApi(page, salesRoutes())
+  await page.goto('/#/sales')
+  await installAnimationProbe(page)
+
+  await startFrameRecorder(page, CALENDAR_POPOVER)
+  await page.getByRole('button', { name: 'Seleccionar fecha inicio' }).click()
+  await expectEntranceAnimation(page, 'calendarIn')
+  await waitForPanelSettled(page, CALENDAR_POPOVER)
+  await waitForRecorderSample(page)
+  expectNoMotionGaps(await stopFrameRecorder(page))
+
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog', { name: 'Fecha inicio' })).toHaveCount(0)
+})
+
+test('Ventas: los dropdowns de filtros se deslizan sin saltos y no dejan objetivos de clic', async ({ page }) => {
+  await bootstrap(page)
+  await mockApi(page, salesRoutes())
+  await page.goto('/#/sales')
+  await installAnimationProbe(page)
+
+  // FilterSelect: propio módulo con dropdownSlideDown.
+  await startFrameRecorder(page, DROPDOWN)
+  await page.getByRole('button', { name: 'Método pago', exact: true }).click()
+  await expectEntranceAnimation(page, 'dropdownSlideDown')
+  await waitForPanelSettled(page, DROPDOWN)
+  await waitForRecorderSample(page)
+  expectNoMotionGaps(await stopFrameRecorder(page))
+
+  await page.getByRole('button', { name: 'Método pago', exact: true }).click()
+  await expect(page.getByRole('listbox')).toHaveCount(0)
+
+  // SearchSelect: el keyframe vive duplicado en su propio módulo.
+  await startFrameRecorder(page, DROPDOWN)
+  await page.getByRole('button', { name: 'Usuario', exact: true }).click()
+  await expectEntranceAnimation(page, 'dropdownSlideDown')
+  await waitForPanelSettled(page, DROPDOWN)
+  await waitForRecorderSample(page)
+  expectNoMotionGaps(await stopFrameRecorder(page))
+
+  await page.getByRole('button', { name: 'Usuario', exact: true }).click()
+  await expect(page.getByRole('listbox')).toHaveCount(0)
+})
+
+test('Ventas (reduce): el calendario y los dropdowns terminan en estado final sin animación', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await bootstrap(page)
+  await mockApi(page, salesRoutes())
+  await page.goto('/#/sales')
+
+  await page.getByRole('button', { name: 'Seleccionar fecha inicio' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Fecha inicio' })
+  await expect(dialog).toBeVisible()
+  await expect(dialog).toHaveCSS('opacity', '1')
+  await page.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
+
+  await page.getByRole('button', { name: 'Método pago', exact: true }).click()
+  const listbox = page.getByRole('listbox')
+  await expect(listbox).toBeVisible()
+  await expect(listbox).toHaveCSS('opacity', '1')
+  await page.getByRole('button', { name: 'Método pago', exact: true }).click()
+  await expect(page.getByRole('listbox')).toHaveCount(0)
 })

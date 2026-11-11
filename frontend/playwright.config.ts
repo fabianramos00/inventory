@@ -20,6 +20,7 @@ export default defineConfig({
     'delete.spec.ts',
     'form-invalidation.spec.ts',
     'focus-ring.spec.ts',
+    'motion.spec.ts',
   ],
   globalSetup: './e2e/global-setup.ts',
   timeout: 60_000,

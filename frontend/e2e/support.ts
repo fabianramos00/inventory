@@ -84,6 +84,234 @@ export function deleteModal(page: Page) {
   return page.getByRole('dialog')
 }
 
+// --- Motion guards -----------------------------------------------------------
+
+export interface FrameSample {
+  t: number
+  /** Index into the recorder's selector list; -1 not used. */
+  i: number
+  x: number
+  y: number
+  o: number
+  pe: string
+}
+
+type RecorderKey = 'a' | 'b'
+
+/**
+ * Samples the first element matching each selector every animation frame while
+ * it exists (skips frames before it mounts). All selectors are read in the
+ * same tick, so per-index samples stay frame-aligned across elements — needed
+ * to pair e.g. a modal and its scrim during a shared exit animation. One rAF
+ * loop for the ~120-240ms a transition lasts; stop with stopFrameRecorder
+ * using the same key.
+ *
+ * Headless Chromium only issues BeginFrames when the compositor has work, and
+ * the gaps reach ~180ms — long enough to miss a whole 120ms transition. A 1px
+ * invisible looping animation keeps the frame clock at ~60fps while sampling.
+ */
+export async function startFrameRecorder(page: Page, selectors: string | string[], key: RecorderKey = 'a') {
+  const list = Array.isArray(selectors) ? selectors : [selectors]
+  await page.evaluate(({ sel, key }) => {
+    const w = window as unknown as Record<string, unknown>
+    const keepAlive = document.createElement('div')
+    keepAlive.setAttribute('data-motion-keepalive', '')
+    keepAlive.setAttribute('aria-hidden', 'true')
+    keepAlive.style.cssText = 'position:fixed;width:1px;height:1px;pointer-events:none;opacity:0.001;animation:motion-keepalive 1ms infinite alternate;'
+    const style = document.createElement('style')
+    style.textContent = '@keyframes motion-keepalive { from { transform: translateY(0); } to { transform: translateY(0.001px); } }'
+    document.head.append(style, keepAlive)
+    w[`__motion_ka_${key}`] = [style, keepAlive]
+    const samples: { t: number; i: number; x: number; y: number; o: number; pe: string }[] = []
+    w[`__motion_${key}`] = samples
+    const tick = () => {
+      const now = performance.now()
+      sel.forEach((selector, index) => {
+        const el = document.querySelector(selector)
+        if (!el) return
+        const cs = getComputedStyle(el)
+        const rect = el.getBoundingClientRect()
+        samples.push({
+          t: now,
+          i: index,
+          x: rect.x,
+          y: rect.y,
+          o: Number.parseFloat(cs.opacity),
+          pe: cs.pointerEvents,
+        })
+      })
+      w[`__motion_raf_${key}`] = requestAnimationFrame(tick)
+    }
+    tick()
+  }, { sel: list, key })
+}
+
+export function framesOf(samples: FrameSample[], index: number): FrameSample[] {
+  return samples.filter(sample => sample.i === index)
+}
+
+export async function stopFrameRecorder(page: Page, key: RecorderKey = 'a'): Promise<FrameSample[]> {
+  return page.evaluate(key => {
+    const w = window as unknown as Record<string, unknown>
+    const raf = w[`__motion_raf_${key}`] as number | undefined
+    if (raf !== undefined) cancelAnimationFrame(raf)
+    const keepAlive = w[`__motion_ka_${key}`] as [HTMLStyleElement, HTMLDivElement] | undefined
+    keepAlive?.forEach(node => node.remove())
+    const samples = (w[`__motion_${key}`] ?? []) as FrameSample[]
+    delete w[`__motion_${key}`]
+    delete w[`__motion_raf_${key}`]
+    delete w[`__motion_ka_${key}`]
+    return samples
+  }, key)
+}
+
+/** Resolves once the recorder captured a fully opaque frame of the element. */
+export async function waitForRecorderSample(page: Page, key: RecorderKey = 'a') {
+  await expect
+    .poll(() => page.evaluate(k => {
+      const w = window as unknown as Record<string, unknown>
+      const samples = (w[`__motion_${k}`] as { o: number }[]) ?? []
+      return samples.some(sample => sample.o >= 0.999)
+    }, key))
+    .toBe(true)
+}
+
+// --- Authored keyframe inspection -------------------------------------------
+//
+// Headless frame delivery is bursty (the glass-heavy pages force ~75ms of
+// style/layout per sampled frame), so per-frame sampling alone cannot
+// reliably observe a 120ms transition. The animation's own keyframes are the
+// intermediate frames, and they are inspectable deterministically at
+// animationstart via getAnimations(). The rAF sampler then covers what
+// keyframes cannot: JS-driven repositioning while the transition runs.
+
+export interface RecordedKeyframe {
+  offset: number | null
+  o: number | null
+  t: string
+}
+
+interface RecordedAnimation {
+  name: string
+  cls: string
+  keyframes: RecordedKeyframe[]
+}
+
+/**
+ * Records every CSS animation on the page the moment it starts, capturing its
+ * keyframes while it is still running. Call before the interaction.
+ */
+export async function installAnimationProbe(page: Page) {
+  await page.evaluate(() => {
+    const w = window as unknown as Record<string, unknown>
+    w.__anim = [] as RecordedAnimation[]
+    document.addEventListener('animationstart', event => {
+      const el = event.target as HTMLElement
+      if (!(el instanceof Element)) return
+      const animation = el.getAnimations().find(a => (a as CSSAnimation).animationName === event.animationName)
+      const keyframes = animation
+        ? (animation.effect as KeyframeEffect).getKeyframes()
+        : []
+      ;(w.__anim as RecordedAnimation[]).push({
+        name: event.animationName,
+        cls: el.className,
+        keyframes: keyframes.map(frame => ({
+          offset: frame.offset ?? null,
+          o: frame.opacity === undefined || frame.opacity === 'auto' ? null : Number.parseFloat(String(frame.opacity)),
+          t: frame.transform === undefined || frame.transform === 'auto' || frame.transform === null ? '' : String(frame.transform),
+        })),
+      })
+    }, true)
+  })
+}
+
+function translateYOf(transform: string): number | null {
+  const match = transform.match(/translateY\((-?[\d.]+)px\)/)
+  return match ? Number.parseFloat(match[1]) : null
+}
+
+/**
+ * Asserts an entrance animation started and its authored intermediate frames
+ * behave: opacity never falls back toward 0 after rising past half, and the
+ * translateY between consecutive keyframes never hops (legit entrances move
+ * at most 4px; a real teleport is far larger). Keyframe names are hashed by
+ * CSS modules (`_calendarIn_x1y2z_1`), so the match is by prefix.
+ */
+export async function expectEntranceAnimation(page: Page, name: string, maxTranslatePx = 4.5) {
+  await expect
+    .poll(() => page.evaluate(key => {
+      const w = window as unknown as Record<string, unknown>
+      return (((w.__anim as RecordedAnimation[] | undefined) ?? [])
+        .filter(animation => animation.name.startsWith(`_${key}_`)).length)
+    }, name))
+    .toBeGreaterThan(0)
+
+  const recorded = await page.evaluate(key => {
+    const w = window as unknown as Record<string, unknown>
+    return ((w.__anim as RecordedAnimation[]) ?? []).filter(animation => animation.name.startsWith(`_${key}_`))
+  }, name)
+  const animation = recorded[recorded.length - 1]
+
+  let rose = false
+  for (const frame of animation.keyframes) {
+    if (frame.o === null) continue
+    if (frame.o > 0.5) rose = true
+    else if (rose) {
+      expect(frame.o, `${name}: keyframe opacity dips back toward 0 after rising`).toBeGreaterThan(0.2)
+    }
+  }
+
+  const ys = animation.keyframes.map(frame => translateYOf(frame.t))
+  for (let i = 1; i < ys.length; i++) {
+    if (ys[i - 1] === null || ys[i] === null) continue
+    expect(Math.abs(ys[i]! - ys[i - 1]!), `${name}: keyframe position hop`).toBeLessThanOrEqual(maxTranslatePx)
+  }
+}
+
+/** Resolves once the element is mounted and its entrance animation finished. */
+export async function waitForPanelSettled(page: Page, selector: string) {
+  await expect
+    .poll(() => page.evaluate(sel => {
+      const el = document.querySelector(sel)
+      return el ? getComputedStyle(el).opacity : ''
+    }, selector))
+    .toBe('1')
+}
+
+/**
+ * Open-phase runtime guard over the sampled frames: once the panel passes half
+ * opacity on the way in, opacity must never fall back toward 0 (no mid-flight
+ * fade-out gap), the top-left corner must not hop more than 4.5px between
+ * consecutive frames (a legit entrance translates at most 4px, so a full
+ * animation inside one frame gap stays within budget; real teleports are
+ * larger), visible frames must accept pointer input, and the settled frame is
+ * fully opaque. Frame delivery in headless is bursty, so this checks whatever
+ * frames were captured — the authored keyframes are verified separately via
+ * expectEntranceAnimation.
+ */
+export function expectNoMotionGaps(samples: FrameSample[]) {
+  const rise = samples.findIndex(sample => sample.o > 0.5)
+  expect(rise, 'panel never reached half opacity').toBeGreaterThanOrEqual(0)
+  const visible = samples.slice(rise)
+  expect(visible.length, 'no visible frames sampled').toBeGreaterThan(0)
+  let previous: FrameSample | undefined
+  let settled = false
+  for (const sample of visible) {
+    expect(sample.o, 'opacity fell back toward 0 mid-flight').toBeGreaterThan(0.2)
+    expect(sample.pe, 'visible frame rejected pointer input').not.toBe('none')
+    // Position hops are an entrance-frame bug class. Once the panel is fully
+    // opaque the entrance is over; later repositioning (content loading,
+    // viewport flips in useFloatingMenu) is placement logic, not motion.
+    if (previous && !settled) {
+      expect(Math.abs(sample.x - previous.x), 'horizontal position hop between frames').toBeLessThanOrEqual(4.5)
+      expect(Math.abs(sample.y - previous.y), 'vertical position hop between frames').toBeLessThanOrEqual(4.5)
+    }
+    if (sample.o >= 1) settled = true
+    previous = sample
+  }
+  expect(visible.at(-1)!.o, 'panel did not settle fully opaque').toBeGreaterThan(0.99)
+}
+
 export const client = (id: number, name = `Cliente ${id}`) => ({
   id,
   name,
