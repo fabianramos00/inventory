@@ -27,21 +27,6 @@
     radial-gradient(64vw 38vw at 74% 104%, var(--auth-floor) 0%, transparent 72%);
 }
 
-@media (min-width: 1024px) and (prefers-reduced-motion: no-preference) {
-  .container::before {
-    animation: auth-drift 30s cubic-bezier(0.45, 0, 0.55, 1) infinite alternate;
-  }
-}
-
-@keyframes auth-drift {
-  from {
-    transform: translate3d(-2.2%, -1.2%, 0) scale(1.02);
-  }
-  to {
-    transform: translate3d(2.2%, 1.2%, 0) scale(1.08);
-  }
-}
-
 .container::after {
   content: '';
   position: absolute;
@@ -262,7 +247,7 @@
   font-family: inherit;
   font-size: 14px;
   color: var(--ink-1);
-  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  transition: border-color var(--motion-fast) var(--ease-standard), box-shadow var(--motion-fast) var(--ease-standard);
 }
 
 .inputFieldPassword {
@@ -298,7 +283,7 @@
   border-radius: 8px;
   color: var(--ink-3);
   cursor: pointer;
-  transition: color 0.15s ease, background-color 0.15s ease;
+  transition: color var(--motion-fast) var(--ease-standard), background-color var(--motion-fast) var(--ease-standard);
 }
 
 .passwordToggle:hover {
@@ -343,7 +328,7 @@
   font-size: 14px;
   font-weight: 600;
   cursor: pointer;
-  transition: transform 0.15s ease, box-shadow 0.15s ease;
+  transition: transform var(--motion-fast) var(--ease-standard), box-shadow var(--motion-fast) var(--ease-standard);
 }
 
 .submitBtn:hover:not(:disabled) {

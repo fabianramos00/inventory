@@ -17,6 +17,7 @@
 
 .backdropClosing {
   animation: fadeOut var(--motion-base) var(--ease-out) forwards;
+  pointer-events: none;
 }
 
 @keyframes fadeOut {
@@ -44,6 +45,7 @@
 
 .modalClosing {
   animation: scaleOut var(--motion-base) var(--ease-out) forwards;
+  pointer-events: none;
 }
 
 @keyframes scaleOut {

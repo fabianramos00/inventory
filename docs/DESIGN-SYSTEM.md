@@ -207,10 +207,19 @@ columns, empty copy, and button names. UI copy stays Spanish.
 
 ## Motion
 
-- Hover: 90ms.
-- Dropdown/popover: 120ms.
-- Modal: 160ms.
-- Sidebar width: 240ms.
+- Every motion has a cause: a state change the user initiated or observed
+  (open/close, add/remove, hover intent). No ambient or decorative loops.
+- Motion never encodes information on its own; with `prefers-reduced-motion`
+  and for non-visual users, nothing is lost — status, state, and content are
+  carried by text and color, never by animation alone.
+- Screenshots and diagrams in docs are cropped from the real UI; never shrink
+  the whole app into a card.
+- Transitions use the token scale only: hover/fast `--motion-fast`, overlays
+  and dropdowns `--motion-base`, modals `--motion-slow`, sidebar `240ms` stays
+  a named exception. Always `--ease-standard` or `--ease-out`; never
+  `transition: all` or hardcoded durations/easings.
+- Real words only where the story is: no decorative filler text in the KPI
+  strip or tables; if a cell has no value, show `—`.
 - No page entrance animations, no skeleton pulse, static ambient shell.
 - `prefers-reduced-motion` removes transitions.
 - `prefers-reduced-transparency` makes panels opaque and drops blur.
