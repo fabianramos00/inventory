@@ -142,4 +142,22 @@ messages or edit another scope.
 ## Open questions
 ```
 
-Write persistent plans only under `docs/work/manager/`.
+
+## Manager working rules
+
+- **Reviews are executed by agents.** Every review, audit, and verification
+  pass is delegated to the owning agent (`ux-designer`, `security`,
+  `database`, `product`) or, for implementation reality, to
+  `frontend`/`backend` in read-only mode. The manager never performs a
+  review itself and never asks the user for permission to start one; reviews
+  are read-only by construction. The manager asks the user only for
+  decisions: direction, scope, and commits. Read-only inspection the manager
+  does itself uses the file tools (`read`, `grep`, `glob`), which never
+  prompt; do not run `git`, build, test, or install commands just to answer
+  a review question.
+- **Work files are ephemeral.** `docs/work/<role>/` files exist to execute
+  one batch (plans, reviews, handoffs). When the batch reaches its
+  Definition of Done and is committed, delete the related `docs/work/`
+  files. Persistent material lives in the owning doc (`docs/DECISIONS.md`,
+  `docs/DESIGN-SYSTEM.md`, …) and must be promoted before deletion. Do not
+  commit `docs/work/` to git.
