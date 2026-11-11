@@ -73,7 +73,6 @@
   --accent: #FACC15;
   --accent-strong: #8A5A00;
   --accent-soft: rgba(250, 204, 21, 0.12);
-  --accent-ring: rgba(250, 204, 21, 0.35);
 
   /* Semantic */
   --success-ink: #047857;
@@ -188,7 +187,6 @@
   --shadow-md: none;
   --shadow-lg: var(--shadow-float);
   --shadow-xl: var(--shadow-modal);
-  --shadow-glow: 0 0 0 3px var(--accent-ring);
   --shadow-floating: var(--shadow-float);
   --shadow-photo: 0 24px 64px -24px rgba(15, 23, 42, 0.38);
 
@@ -231,7 +229,7 @@
 
   --control-bg: #FFFFFF;
   --control-border: var(--border-strong);
-  --focus-ring: var(--accent-ring);
+  --focus-ring: var(--ink-2);
 
   --radius-sm: var(--radius-chip);
   --radius: var(--radius-control);
@@ -362,10 +360,13 @@
   textarea:focus-visible,
   [role="button"]:focus-visible,
   [role="option"]:focus-visible,
-  [tabindex]:focus-visible {
-    outline: 2px solid var(--ink-1) !important;
-    outline-offset: 2px !important;
-    box-shadow: 0 0 0 4px var(--accent-ring) !important;
+  [tabindex]:not([tabindex="-1"]):focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
+  }
+
+  [role="option"]:focus-visible {
+    outline-offset: -2px;
   }
 }
 
@@ -431,12 +432,6 @@
 }
 .form-input::placeholder {
   color: var(--ink-meta);
-}
-.form-input:focus-visible {
-  border-color: var(--ink-1);
-  outline: 2px solid var(--ink-1);
-  outline-offset: 0;
-  box-shadow: 0 0 0 4px var(--accent-ring);
 }
 .form-input:disabled {
   background: var(--surface-muted);
@@ -691,7 +686,7 @@
     --ink-meta: CanvasText;
     --ink-3: CanvasText;
     --accent: Highlight;
-    --accent-ring: Highlight;
+    --focus-ring: Highlight;
     --surface: Canvas;
     --bg-page: Canvas;
     --surface-hover: Canvas;
@@ -723,6 +718,12 @@
 
   :focus-visible {
     outline: 2px solid Highlight !important;
+    outline-offset: 2px !important;
+  }
+
+  [role="option"]:focus-visible,
+  .rdp-day_button:focus-visible {
+    outline-offset: -2px !important;
   }
 
   .badge,

@@ -377,18 +377,12 @@
   color: var(--ink-meta);
 }
 
-.inputField:focus-visible {
-  border-color: var(--ink-2);
-  box-shadow: 0 0 0 3px var(--accent-ring);
-}
-
 .inputError {
   border-color: var(--destructive-ink);
 }
 
 .inputError:focus-visible {
   border-color: var(--destructive-ink);
-  box-shadow: 0 0 0 3px var(--destructive-bg);
 }
 
 .errorMessage,
@@ -658,10 +652,6 @@
   color: var(--ink-meta);
 }
 
-.productSearchInput:focus-visible {
-  border-color: var(--ink-2);
-  box-shadow: 0 0 0 3px var(--accent-ring);
-}
 
 .searchSpinner {
   position: absolute;
@@ -720,10 +710,6 @@
   background: var(--surface-hover);
 }
 
-.productOption:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: -2px;
-}
 
 .productOptionAdded {
   opacity: 0.4;

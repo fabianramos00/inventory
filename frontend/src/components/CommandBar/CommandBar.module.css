@@ -59,10 +59,6 @@
   color: var(--ink-meta);
 }
 
-.searchInput:focus-visible {
-  border-color: var(--ink-2);
-  box-shadow: 0 0 0 3px var(--accent-ring);
-}
 
 .actions {
   display: flex;
@@ -105,7 +101,7 @@
     flex-wrap: nowrap;
     overflow-x: auto;
     margin-left: 0;
-    padding-bottom: 2px;
+    padding: 4px 8px 8px;
   }
 
   .actions > * {

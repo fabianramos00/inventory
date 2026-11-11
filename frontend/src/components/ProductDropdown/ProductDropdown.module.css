@@ -42,10 +42,6 @@
   border-color: var(--ink-2);
 }
 
-.dropdownButton:focus-visible {
-  border-color: var(--ink-2);
-  box-shadow: 0 0 0 3px var(--accent-ring);
-}
 
 .dropdownButton:disabled {
   opacity: 0.6;

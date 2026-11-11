@@ -49,6 +49,7 @@
 
 .skipLink:focus-visible {
   transform: translateY(0);
+  outline-color: var(--dark-ink-1);
 }
 
 .mobileBar {
@@ -87,7 +88,7 @@
 }
 
 .mobileBar :focus-visible {
-  outline-color: var(--dark-ink-1) !important;
+  outline-color: var(--dark-ink-1);
 }
 
 .mobileBrand {

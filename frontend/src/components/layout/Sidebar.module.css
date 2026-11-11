@@ -555,11 +555,11 @@
 }
 
 .mobileHeader :focus-visible {
-  outline-color: var(--dark-ink-1) !important;
+  outline-color: var(--dark-ink-1);
 }
 
 @media (min-width: 768px) {
   .sidebar :focus-visible {
-    outline-color: var(--dark-ink-1) !important;
+    outline-color: var(--dark-ink-1);
   }
 }

@@ -12,8 +12,8 @@ including the Colombian locale.
   inset from the window edges.
 - **Light glass panels:** content rides on light glass surfaces with a soft
   rim and shadow.
-- **One accent:** yellow marks the brand, the focus halo, and at most one
-  marker per screen. Primary actions are near-black.
+- **One accent:** yellow marks the brand and at most one marker per screen.
+  Primary actions are near-black.
 - **Restraint:** hierarchy comes from type scale, 1px rules, and translucent
   panels, not heavy shadows.
 
@@ -48,7 +48,7 @@ migrated. Do not add a second token for a value that already exists.
 | Surface | Border | Radius | Shadow |
 |---|---|---|---|
 | Card/panel | 1px glass border | 12px | rim + soft glass shadow |
-| Control | 1px `--border` | 8px | none |
+| Control | 1px `--control-border` | 8px | none |
 | Badge/chip | none | 4px | none |
 | Dropdown/popover | 1px glass border | 8px | `--shadow-float` |
 | Modal | 1px glass border + white rim | 16px | `--shadow-modal` |
@@ -64,7 +64,6 @@ floating surfaces.
 Yellow is limited to:
 
 - the sidebar brand mark;
-- the `:focus-visible` halo;
 - at most one marker per screen (today’s point, selected day);
 - the sale/order receipt total.
 
@@ -114,8 +113,9 @@ Pending is never red. Debt money is red only when greater than zero.
   minimum width. The rail width is a fixed value, never a ratio.
 - Section cards: light glass, 12px radius, rim + shadow.
 - Labels: 14px / 500.
-- Controls: 36–44px tall, opaque white, 1px border, 8px radius.
-- Focus: 2px ink ring plus the yellow halo.
+- Controls: 36–44px tall, opaque white, 1px `--control-border` border, 8px radius.
+- Focus: 2px neutral ink ring, no halo. Yellow is a brand and data color
+  only and is never used as a focus signal.
 - One filled near-black primary action per view.
 - One anchor per view: the primary action appears once in the DOM, next to
   the content it commits. On the sale page `Guardar Venta` is the last
