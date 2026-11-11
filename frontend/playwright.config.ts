@@ -56,10 +56,15 @@ export default defineConfig({
       },
     },
     {
-      command: 'pnpm exec vite --port 4173 --strictPort',
+      // Built assets instead of the dev server: the dev server re-transforms
+      // the module graph on every navigation and each test gets a fresh
+      // context with no shared HTTP cache. `pnpm test:e2e` builds once before
+      // Playwright starts. e2e/fixtures.ts injects the Wails binding the
+      // production bundle expects.
+      command: 'pnpm exec vite preview --port 4173 --strictPort --host 127.0.0.1',
       url: 'http://127.0.0.1:4173',
       reuseExistingServer: false,
-      env: { VITE_API_URL: 'http://127.0.0.1:8787/api/v1' },
+      timeout: 60_000,
     },
   ],
 })

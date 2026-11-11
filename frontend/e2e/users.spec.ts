@@ -1,5 +1,8 @@
-import { expect, test } from '@playwright/test'
-import { ADMIN, uniqueSuffix } from './helpers'
+import { expect, test } from './fixtures'
+import { AUTH_FILE, uniqueSuffix } from './helpers'
+
+// Login is setup here, not the subject: auth.spec.ts owns the UI login flow.
+test.use({ storageState: AUTH_FILE })
 
 test('creates, searches, edits, toggles, and deletes a user against the real API', async ({ page }) => {
   const suffix = uniqueSuffix()
@@ -7,10 +10,7 @@ test('creates, searches, edits, toggles, and deletes a user against the real API
   const editedName = `Usuario Editado ${suffix}`
   const email = `e2e.${suffix}@example.com`
 
-  await page.goto('/#/login')
-  await page.getByLabel('Correo electrónico').fill(ADMIN.email)
-  await page.getByLabel('Contraseña', { exact: true }).fill(ADMIN.password)
-  await page.getByRole('button', { name: 'Ingresar' }).click()
+  await page.goto('/#/')
   await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible()
 
   await page.getByRole('link', { name: 'Usuarios' }).click()

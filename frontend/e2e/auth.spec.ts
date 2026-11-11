@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test } from './fixtures'
 import { ADMIN } from './helpers'
 
 test('logs in against the real API and logs out', async ({ page }) => {

@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page } from './fixtures'
 import { AUTH_FILE, createApiClient, seedCatalog, seedProduct, uniqueSuffix } from './helpers'
 
 test.use({ storageState: AUTH_FILE })
@@ -6,9 +6,10 @@ test.use({ storageState: AUTH_FILE })
 /**
  * The web fonts swap in after the first paint and shift the page by a couple
  * of pixels. Wait for them so the height comparison only measures the menu.
+ * `document.fonts.ready` is the exact condition; `networkidle` only added a
+ * fixed 500ms idle window on top of it.
  */
 async function settleLayout(page: Page) {
-  await page.waitForLoadState('networkidle')
   await page.evaluate(() => document.fonts.ready)
 }
 

@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page } from './fixtures'
 import {
   AUTH_FILE,
   createApiClient,
@@ -84,14 +84,6 @@ test('los agregados del dashboard reflejan una venta y un pedido sembrados', asy
   let providerId: number | undefined
 
   try {
-    const beforeSummary = await api.get<Summary>('/dashboard/summary')
-    const beforeTrend = await api.get<{ data: TrendPoint[] }>('/dashboard/sales-trend')
-    const beforeStatus = await api.get<{ data: StatusCount[] }>('/dashboard/order-status-distribution')
-    const today = beforeTrend.data.at(-1)!.date
-    const todayBefore = beforeTrend.data.at(-1)!.sales_amount
-    const ordersCostTodayBefore = beforeTrend.data.at(-1)!.orders_cost
-    const pendingOrdersBefore = beforeStatus.data.find(row => row.status === 'pending')?.count ?? 0
-
     const catalog = await seedCatalog(api, suffix)
     const product = await seedProduct(api, catalog, {
       name: `Producto dashboard ${suffix}`,
@@ -124,14 +116,19 @@ test('los agregados del dashboard reflejan una venta y un pedido sembrados', asy
     const afterStatus = await api.get<{ data: StatusCount[] }>('/dashboard/order-status-distribution')
     const topProducts = await api.get<{ products: TopProduct[] }>('/dashboard/top-products', { limit: 100 })
 
-    expect(afterSummary.total_sales_today).toBeGreaterThanOrEqual(beforeSummary.total_sales_today + 251)
-    expect(afterSummary.pending_payment_sales).toBeGreaterThanOrEqual(beforeSummary.pending_payment_sales + 251)
-    expect(afterSummary.pending_orders).toBeGreaterThanOrEqual(beforeSummary.pending_orders + 1)
+    // Other specs run in parallel and delete their own seeded rows, so a
+    // before/after delta over global aggregates is racy. This test's sale is
+    // attributed exactly through top-products; the global totals only get
+    // floors that its still-live sale and order guarantee.
+    expect(afterSummary.total_sales_today).toBeGreaterThanOrEqual(251)
+    expect(afterSummary.pending_payment_sales).toBeGreaterThanOrEqual(251)
+    expect(afterSummary.pending_orders).toBeGreaterThanOrEqual(1)
 
+    const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Bogota' }).format(new Date())
     expect(afterTrend.data).toHaveLength(7)
     expect(afterTrend.data.at(-1)!.date).toBe(today)
-    expect(afterTrend.data.at(-1)!.sales_amount).toBeGreaterThanOrEqual(todayBefore + 251)
-    expect(afterTrend.data.at(-1)!.orders_cost).toBeGreaterThanOrEqual(ordersCostTodayBefore + 90)
+    expect(afterTrend.data.at(-1)!.sales_amount).toBeGreaterThanOrEqual(251)
+    expect(afterTrend.data.at(-1)!.orders_cost).toBeGreaterThanOrEqual(90)
 
     const top = topProducts.products.find(item => item.product_id === product.id)
     expect(top).toBeTruthy()
@@ -139,7 +136,7 @@ test('los agregados del dashboard reflejan una venta y un pedido sembrados', asy
     expect(top!.total_sales_amount).toBe(251)
 
     const pendingAfter = afterStatus.data.find(row => row.status === 'pending')?.count ?? 0
-    expect(pendingAfter).toBeGreaterThanOrEqual(pendingOrdersBefore + 1)
+    expect(pendingAfter).toBeGreaterThanOrEqual(1)
   } finally {
     if (orderId) await api.delete(`/supply-chain/purchase-orders/${orderId}`).catch(() => undefined)
     if (saleId) await api.delete(`/sales/${saleId}`).catch(() => undefined)
