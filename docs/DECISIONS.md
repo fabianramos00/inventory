@@ -436,3 +436,23 @@ sale, so a batch is visible in each sale's payment history; v1 has no batch
 history table, idempotency key, refund, or payment editing. The global
 client-then-sale lock order prevents lost cache updates, overpayment, and
 deadlocks.
+
+## ADR-0024 — Fonts are self-hosted
+
+**Status:** Accepted
+
+**Context:** The legacy app imported Satoshi from `api.fontshare.com` and
+DM Mono from `fonts.googleapis.com` at CSS load. Every cold start paid two
+third-party round trips, and the desktop app should work fully offline.
+
+**Decision:** Bundle WOFF2 files under `frontend/src/assets/fonts/` and declare
+them with `@font-face` in `index.css`, keeping the `font-display: swap` and the
+`'Satoshi'` / `'DM Mono'` family names. Only used variants ship: Satoshi 400,
+500, 700 (700 is used by the login headings; 900 is unused and dropped) and
+DM Mono 400, 500 latin subset (the italic 400 is unused and dropped).
+
+**Consequences:** No network dependency for typography; total payload
+~106 KB. Satoshi is distributed under the Fontshare free license
+(ITF Free Font License), DM Mono under the SIL Open Font License 1.1; both
+permit embedding and redistribution in the app. Adding a weight or style
+requires downloading the file into `assets/fonts/` and one `@font-face` rule.

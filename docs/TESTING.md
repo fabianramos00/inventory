@@ -205,7 +205,12 @@ version 6, seeds legacy sales, then runs `00007_sale_payments`. It must prove:
 ## Playwright specs
 
 `frontend/e2e` runs the real React app against the real Go API: the API is
-started on `127.0.0.1:8787` and the Vite app on `127.0.0.1:4173`. The API
+started on `127.0.0.1:8787` and the frontend is served by `vite preview` on
+`127.0.0.1:4173` (built assets, not the dev server). `pnpm test:e2e` builds the
+frontend once before Playwright starts. Specs authenticate through
+`e2e/global-setup.ts` and reuse the saved `AUTH_FILE` storage state, so the
+suite never re-logs-in per test. The app serves its fonts locally
+(`frontend/src/assets/fonts/`), so the suite needs no internet access. The API
 uses `DATABASE_URL`, then `INVENTORY_TEST_DATABASE_URL`, and finally the
 local `inventory_desktop_test` on `127.0.0.1:5432`, so the suite never
 writes to the development database.
