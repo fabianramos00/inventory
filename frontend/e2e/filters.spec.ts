@@ -73,6 +73,62 @@ test('Ventas: el campo de fecha es editable y solo el botón abre el calendario'
   await expect(page.getByRole('dialog', { name: 'Fecha inicio' })).toBeVisible()
 })
 
+test('Ventas: los placeholders de fecha caben en su segmento sin invadir los separadores', async ({ page }) => {
+  await bootstrap(page)
+  await mockApi(page, salesRoutes())
+  await page.goto('/#/sales')
+
+  const group = page.locator('[class*="dateFilterInput"]').first()
+  await expect(group).toBeVisible()
+  // Web fonts change glyph metrics after load; measure only once they settle.
+  await page.evaluate(() => document.fonts.ready)
+
+  const measured = await group.evaluate(el => {
+    const inputs = Array.from(el.querySelectorAll<HTMLInputElement>('input'))
+    const separators = Array.from(el.querySelectorAll<HTMLElement>('[class*="separator"]'))
+    const ctx = document.createElement('canvas').getContext('2d')
+    const textWidth = (input: HTMLInputElement) => {
+      if (!ctx) return Infinity
+      const cs = getComputedStyle(input)
+      // Chrome serializes computed `font` to "", so build the shorthand from
+      // longhands. If the assignment is rejected the canvas default leaks a
+      // wrong 10px sans-serif metric; treat that as a failed measurement.
+      ctx.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`
+      if (ctx.font === '10px sans-serif') return Infinity
+      const spacing = parseFloat(cs.letterSpacing) || 0
+      const width = ctx.measureText(input.placeholder).width + Math.max(0, input.placeholder.length - 1) * spacing
+      // 0.5px absorbs canvas subpixel rounding; the Satoshi bug overflowed by ~2.7px.
+      return width - 0.5 <= input.getBoundingClientRect().width ? width : Infinity
+    }
+    return {
+      placeholders: inputs.map(i => i.placeholder),
+      glyphFits: inputs.map(i => textWidth(i) <= i.getBoundingClientRect().width),
+      inputBoxes: inputs.map(i => i.getBoundingClientRect().toJSON()),
+      separatorBoxes: separators.map(s => s.getBoundingClientRect().toJSON()),
+    }
+  })
+
+  // Copy drift guard: the segment order and copy stay dd/mm/aaaa.
+  expect(measured.placeholders).toEqual(['dd', 'mm', 'aaaa'])
+
+  // The bug this guards: with the proportional sans font the centered "dd"/"mm"
+  // placeholders were wider than the fixed 2ch segment box and overflowed into
+  // the "/" separators (rendered as dd/m/m/yyyy). The mono font makes the
+  // glyph run fit inside the box; if it fits, it cannot touch a separator.
+  for (const fits of measured.glyphFits) expect(fits).toBe(true)
+
+  for (const input of measured.inputBoxes) {
+    for (const separator of measured.separatorBoxes) {
+      const intersects =
+        input.left < separator.right &&
+        separator.left < input.right &&
+        input.top < separator.bottom &&
+        separator.top < input.bottom
+      expect(intersects).toBe(false)
+    }
+  }
+})
+
 test('Ventas: escribir DD/MM/YYYY aplica el filtro y borrar el campo lo limpia', async ({ page }) => {
   await bootstrap(page)
   const calls = await mockApi(page, salesRoutes())

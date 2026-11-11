@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { test, expect } from './fixtures'
 import {
   bootstrap,
   deleteModal,
@@ -20,7 +20,7 @@ test('Venta: eliminar desde el detalle refresca la lista al volver', async ({ pa
     'DELETE /api/v1/sales/1': () => { deleted = true; return { body: {} } },
   })
 
-  await page.goto('/sales')
+  await page.goto('/#/sales')
   await expect(page.getByText('#1', { exact: true })).toBeVisible()
   const listRequestsBefore = getCalls(calls, '/api/v1/sales').length
 
@@ -45,7 +45,7 @@ test('Pedido: eliminar desde el detalle refresca la lista al volver', async ({ p
     'DELETE /api/v1/supply-chain/purchase-orders/1': () => { deleted = true; return { body: {} } },
   })
 
-  await page.goto('/orders')
+  await page.goto('/#/orders')
   await expect(page.getByText('Proveedor Central', { exact: true })).toBeVisible()
   const listRequestsBefore = getCalls(calls, '/api/v1/supply-chain/purchase-orders').length
 

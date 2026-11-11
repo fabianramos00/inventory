@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { test, expect } from './fixtures'
 import {
   bootstrap,
   client,
@@ -32,7 +32,7 @@ interface DeleteCase {
 const cases: DeleteCase[] = [
   {
     name: 'Ventas',
-    path: '/sales',
+    path: '/#/sales',
     action: 'Eliminar venta',
     listPath: '/api/v1/sales',
     deletePath: '/api/v1/sales/1',
@@ -50,7 +50,7 @@ const cases: DeleteCase[] = [
   },
   {
     name: 'Pedidos',
-    path: '/orders',
+    path: '/#/orders',
     action: 'Eliminar pedido',
     listPath: '/api/v1/supply-chain/purchase-orders',
     deletePath: '/api/v1/supply-chain/purchase-orders/1',
@@ -67,7 +67,7 @@ const cases: DeleteCase[] = [
   },
   {
     name: 'Inventario',
-    path: '/inventory',
+    path: '/#/inventory',
     action: 'Eliminar',
     listPath: '/api/v1/inventory/products',
     deletePath: '/api/v1/inventory/products/1',
@@ -85,7 +85,7 @@ const cases: DeleteCase[] = [
   },
   {
     name: 'Clientes',
-    path: '/clients',
+    path: '/#/clients',
     action: 'Eliminar',
     listPath: '/api/v1/sales/clients',
     deletePath: '/api/v1/sales/clients/1',
@@ -102,7 +102,7 @@ const cases: DeleteCase[] = [
   },
   {
     name: 'Proveedores',
-    path: '/providers',
+    path: '/#/providers',
     action: 'Eliminar',
     listPath: '/api/v1/supply-chain/providers',
     deletePath: '/api/v1/supply-chain/providers/1',
@@ -119,7 +119,7 @@ const cases: DeleteCase[] = [
   },
   {
     name: 'Usuarios',
-    path: '/users',
+    path: '/#/users',
     action: 'Eliminar usuario',
     listPath: '/api/v1/users',
     deletePath: '/api/v1/users/1',
@@ -177,7 +177,7 @@ test('Usuarios: FOREIGN_KEY_VIOLATION muestra el mensaje en español y mantiene 
     'DELETE /api/v1/users/1': { status: 400, body: { code: 'FOREIGN_KEY_VIOLATION' } },
   })
 
-  await page.goto('/users')
+  await page.goto('/#/users')
   await expect(page.getByText('Usuario 1', { exact: true })).toBeVisible()
 
   await page.getByTitle('Eliminar usuario').click()
