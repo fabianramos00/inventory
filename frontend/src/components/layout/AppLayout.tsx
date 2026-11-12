@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useRef, useCallback } from 'react'
 import { Outlet, useLocation } from 'react-router-dom'
 import { Menu } from 'lucide-react'
 import Sidebar from './Sidebar'
@@ -6,9 +6,16 @@ import styles from './AppLayout.module.css'
 
 export default function AppLayout() {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false)
+  const [isScrimClosing, setIsScrimClosing] = useState(false)
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false)
   const menuButtonRef = useRef<HTMLButtonElement>(null)
   const location = useLocation()
+
+  const closeMobileMenu = useCallback((returnFocus = true) => {
+    setIsScrimClosing(true)
+    setIsMobileMenuOpen(false)
+    if (returnFocus) menuButtonRef.current?.focus()
+  }, [])
 
   useEffect(() => {
     const saved = localStorage.getItem('sidebarCollapsed')
@@ -20,10 +27,16 @@ export default function AppLayout() {
     }
   }, [])
 
+  const lastPathnameRef = useRef(location.pathname)
+
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- navigation always dismisses the mobile sheet
-    setIsMobileMenuOpen(false)
-  }, [location.pathname])
+    if (lastPathnameRef.current === location.pathname) return
+    lastPathnameRef.current = location.pathname
+    // Dismiss only an actually-open sheet; running unconditionally mounted the
+    // scrim in its closing state on every load and navigation (visible flash).
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- navigation dismisses the open mobile sheet
+    if (isMobileMenuOpen) closeMobileMenu(false)
+  }, [location.pathname, isMobileMenuOpen, closeMobileMenu])
 
   useEffect(() => {
     if (!isMobileMenuOpen) return
@@ -31,8 +44,7 @@ export default function AppLayout() {
     document.body.style.overflow = 'hidden'
     function handleKeyDown(event: KeyboardEvent) {
       if (event.key === 'Escape') {
-        setIsMobileMenuOpen(false)
-        menuButtonRef.current?.focus()
+        closeMobileMenu()
       }
     }
     document.addEventListener('keydown', handleKeyDown)
@@ -40,12 +52,22 @@ export default function AppLayout() {
       document.body.style.overflow = previousOverflow
       document.removeEventListener('keydown', handleKeyDown)
     }
-  }, [isMobileMenuOpen])
+  }, [isMobileMenuOpen, closeMobileMenu])
 
-  const closeMobileMenu = (returnFocus = true) => {
-    setIsMobileMenuOpen(false)
-    if (returnFocus) menuButtonRef.current?.focus()
-  }
+  useEffect(() => {
+    if (!isScrimClosing) return
+    // Unmount the scrim when its fade-out ends; reading the token keeps the
+    // timer in sync with the CSS. The animation itself cannot be relied on
+    // because prefers-reduced-motion disables it. Chromium normalizes
+    // `120ms` to `.12s`, so the suffix decides the unit.
+    const raw = getComputedStyle(document.documentElement)
+      .getPropertyValue('--motion-base')
+      .trim()
+    const parsed = raw.endsWith('ms') ? Number.parseFloat(raw) : Number.parseFloat(raw) * 1000
+    const duration = Math.ceil(Number.isFinite(parsed) ? parsed : 0)
+    const timer = setTimeout(() => setIsScrimClosing(false), duration)
+    return () => clearTimeout(timer)
+  }, [isScrimClosing])
 
   const toggleSidebar = () => {
     const newState = !isSidebarCollapsed
@@ -62,7 +84,10 @@ export default function AppLayout() {
           type="button"
           ref={menuButtonRef}
           className={styles.menuButton}
-          onClick={() => setIsMobileMenuOpen(true)}
+          onClick={() => {
+            setIsScrimClosing(false)
+            setIsMobileMenuOpen(true)
+          }}
           aria-label="Abrir menú"
           aria-expanded={isMobileMenuOpen}
           aria-controls="app-sidebar"
@@ -72,8 +97,12 @@ export default function AppLayout() {
         <span className={styles.mobileBrand}>GestiónStock</span>
       </header>
 
-      {isMobileMenuOpen && (
-        <div className={styles.sheetScrim} onClick={() => closeMobileMenu()} aria-hidden="true" />
+      {(isMobileMenuOpen || isScrimClosing) && (
+        <div
+          className={`${styles.sheetScrim} ${isScrimClosing ? styles.sheetScrimClosing : ''}`}
+          onClick={() => closeMobileMenu()}
+          aria-hidden="true"
+        />
       )}
 
       <Sidebar

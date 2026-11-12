@@ -104,6 +104,20 @@ const cases: Case[] = [
     left: 8,
     maxHeight: 706,
   },
+  {
+    name: 'keeps a forced upward side even when the menu would fit below',
+    input: {
+      trigger,
+      viewportWidth: 1280,
+      viewportHeight: 720,
+      menuHeight: 120,
+      side: 'up',
+    },
+    placement: 'up',
+    top: 8,
+    left: 40,
+    maxHeight: 86,
+  },
 ]
 
 describe('computeFloatingPlacement', () => {

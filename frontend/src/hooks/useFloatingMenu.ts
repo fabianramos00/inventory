@@ -21,6 +21,8 @@ export interface FloatingPlacementInput {
   menuWidth?: number
   gap?: number
   padding?: number
+  /** Force the vertical side, skipping the fits-below/fits-above decision. */
+  side?: 'down' | 'up'
 }
 
 export interface FloatingPlacement {
@@ -44,18 +46,19 @@ export function computeFloatingPlacement({
   menuWidth = 0,
   gap = 6,
   padding = 8,
+  side,
 }: FloatingPlacementInput): FloatingPlacement {
   const spaceBelow = viewportHeight - trigger.bottom - gap - padding
   const spaceAbove = trigger.top - gap - padding
   const fitsBelow = spaceBelow >= menuHeight
   const fitsAbove = spaceAbove >= menuHeight
-  const placement = fitsBelow
+  const placement = side ?? (fitsBelow
     ? 'down'
     : fitsAbove
       ? 'up'
       : spaceAbove > spaceBelow
         ? 'up'
-        : 'down'
+        : 'down')
   const maxHeight = Math.max(placement === 'down' ? spaceBelow : spaceAbove, 0)
   const height = Math.min(menuHeight, maxHeight)
   const top = placement === 'down'
@@ -117,9 +120,12 @@ interface FloatingState {
 
 /**
  * Anchors a portaled menu to its trigger without growing the document.
- * The menu is rendered in `document.body` with `position: fixed`, flipped when the
- * viewport has no room below, and constrained to the space available on the
- * chosen side through the `--floating-menu-max-height` custom property.
+ * The menu is rendered in `document.body` with `position: fixed`, its side is
+ * decided once per open against the height it can grow to (the
+ * `--floating-menu-cap` design height), so content that arrives after the
+ * first paint cannot flip the placement, and the menu is constrained to the
+ * space available on the chosen side through the `--floating-menu-max-height`
+ * custom property.
  */
 export function useFloatingMenu({
   open,
@@ -156,13 +162,18 @@ export function useFloatingMenu({
 
     floatingAnchors.set(panelElement, trigger)
     // The content height, capped by the design height of the menu.
-    const measure = () => Math.min(panelElement.scrollHeight, readMenuCap(panelElement))
+    const cap = readMenuCap(panelElement)
+    const measure = () => Math.min(panelElement.scrollHeight, cap)
     naturalHeightRef.current = measure()
+
+    // Decided once per open against the capped height (what the menu can
+    // actually grow to), so late-arriving content cannot flip the placement.
+    let side: 'down' | 'up' | undefined
 
     const reposition = () => {
       const rect = trigger.getBoundingClientRect()
       const chrome = chromeRef?.current?.getBoundingClientRect().height ?? 0
-      const placement = computeFloatingPlacement({
+      const base = {
         trigger: {
           top: rect.top,
           bottom: rect.bottom,
@@ -172,11 +183,14 @@ export function useFloatingMenu({
         },
         viewportWidth: window.innerWidth,
         viewportHeight: window.innerHeight,
-        menuHeight: naturalHeightRef.current,
         menuWidth: panelElement.getBoundingClientRect().width,
         gap,
         padding,
-      })
+      }
+      if (!side) {
+        side = computeFloatingPlacement({ ...base, menuHeight: cap }).placement
+      }
+      const placement = computeFloatingPlacement({ ...base, menuHeight: naturalHeightRef.current, side })
       const next: FloatingState = {
         placement,
         listSpace: Math.max(placement.maxHeight - chrome, 0),
