@@ -41,6 +41,16 @@ type dashboardTopProductsResponse struct {
 	Products []dashboardTopProductResponse `json:"products"`
 }
 
+type dashboardTopDebtorResponse struct {
+	ClientID   int64     `json:"client_id"`
+	ClientName string    `json:"client_name"`
+	DebtAmount moneyJSON `json:"debt_amount"`
+}
+
+type dashboardTopDebtorsResponse struct {
+	Clients []dashboardTopDebtorResponse `json:"clients"`
+}
+
 type dashboardOrderStatusResponse struct {
 	Status     string  `json:"status"`
 	Count      int64   `json:"count"`
@@ -126,6 +136,37 @@ func (h *DashboardHandler) TopProducts(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 	writeJSON(w, http.StatusOK, dashboardTopProductsResponse{Products: response})
+}
+
+func (h *DashboardHandler) TopDebtors(w http.ResponseWriter, r *http.Request) {
+	limit := 5
+	if values, ok := r.URL.Query()["limit"]; ok {
+		if len(values) == 0 {
+			writeError(w, http.StatusUnprocessableEntity, "Invalid limit", "VALIDATION_ERROR")
+			return
+		}
+		parsed, err := strconv.Atoi(values[0])
+		if err != nil || parsed < 1 || parsed > 100 {
+			writeError(w, http.StatusUnprocessableEntity, "Invalid limit", "VALIDATION_ERROR")
+			return
+		}
+		limit = parsed
+	}
+
+	debtors, err := h.service.TopDebtors(r.Context(), limit)
+	if err != nil {
+		h.writeError(w, r, err)
+		return
+	}
+	response := make([]dashboardTopDebtorResponse, 0, len(debtors))
+	for _, debtor := range debtors {
+		response = append(response, dashboardTopDebtorResponse{
+			ClientID:   debtor.ClientID,
+			ClientName: debtor.ClientName,
+			DebtAmount: moneyJSON(debtor.DebtAmount),
+		})
+	}
+	writeJSON(w, http.StatusOK, dashboardTopDebtorsResponse{Clients: response})
 }
 
 func (h *DashboardHandler) OrderStatusDistribution(w http.ResponseWriter, r *http.Request) {

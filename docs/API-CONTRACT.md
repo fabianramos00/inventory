@@ -638,11 +638,12 @@ Item shape:
 | GET | `/dashboard/summary` | |
 | GET | `/dashboard/sales-trend` | |
 | GET | `/dashboard/top-products` | `limit` (default 10) |
+| GET | `/dashboard/top-debtors` | `limit` (default 5) |
 | GET | `/dashboard/order-status-distribution` | |
 
-All four require an active user and are read-only. `limit` defaults to `10`
-when the key is missing and must be between `1` and `100`; an empty,
-non-numeric, or out-of-range value is `422`.
+All five require an active user and are read-only. `limit` defaults to `10`
+(`5` for `top-debtors`) when the key is missing and must be between `1` and
+`100`; an empty, non-numeric, or out-of-range value is `422`.
 
 Shapes:
 
@@ -661,6 +662,9 @@ Shapes:
 
 // order-status-distribution
 { "data": [{ "status": "pending", "count": 0, "percentage": 0 }] }
+
+// top-debtors (additive; approved divergence — see Endpoint count)
+{ "clients": [{ "client_id": 1, "client_name": "", "debt_amount": 0 }] }
 ```
 
 Known legacy semantics that must be preserved unless explicitly changed:
@@ -680,13 +684,18 @@ Time, empty data, and status details:
 - `order-status-distribution` returns lowercase statuses ordered by count
   descending. `percentage` is `count / total * 100`, rounded to two decimals,
   or `0` when there are no orders; no orders returns `{"data": []}`.
+- `top-debtors` reads the derived `clients.debt_amount` cache (DOMAIN.md rule
+  14; never recomputed from sales), returns only clients with
+  `debt_amount > 0`, ordered by `debt_amount` descending with `client_id`
+  ascending as tie-break, and returns `{"clients": []}` when no client owes
+  money. It is not time-windowed; Bogota day rules do not apply.
 
 ## Endpoint count
 
 67 legacy endpoints plus three sale-payment endpoints, one client-payment
 endpoint, and `GET /healthz`. The parity matrix in [TESTING.md](TESTING.md)
-tracks each one; the payment ledger and client debt cache are approved additive
-divergences.
+tracks each one; the payment ledger, client debt cache, and the dashboard
+`top-debtors` endpoint are approved additive divergences.
 
 ## Parity rules
 

@@ -122,6 +122,7 @@ func TestProtectedRoutesRequireAuth(t *testing.T) {
 		{http.MethodGet, "/api/v1/dashboard/summary", nil},
 		{http.MethodGet, "/api/v1/dashboard/sales-trend", nil},
 		{http.MethodGet, "/api/v1/dashboard/top-products", nil},
+		{http.MethodGet, "/api/v1/dashboard/top-debtors", nil},
 		{http.MethodGet, "/api/v1/dashboard/order-status-distribution", nil},
 	}
 

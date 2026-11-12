@@ -202,6 +202,39 @@ func (s *dashboardStore) TopProducts(ctx context.Context, since time.Time, limit
 	return products, rows.Err()
 }
 
+func (s *dashboardStore) TopDebtors(ctx context.Context, limit int) ([]domain.TopDebtor, error) {
+	rows, err := s.db.WithContext(ctx).Raw(
+		`SELECT id, name, `+moneySQL(s.sqlite, "debt_amount")+`
+		FROM clients
+		WHERE debt_amount > 0
+		ORDER BY clients.debt_amount DESC, clients.id ASC
+		LIMIT ?`,
+		limit,
+	).Rows()
+	if err != nil {
+		return nil, fmt.Errorf("dashboard top debtors: %w", err)
+	}
+	defer rows.Close()
+
+	debtors := make([]domain.TopDebtor, 0)
+	for rows.Next() {
+		var (
+			clientID   int64
+			clientName string
+			debtRaw    any
+		)
+		if err := rows.Scan(&clientID, &clientName, &debtRaw); err != nil {
+			return nil, err
+		}
+		debt, err := moneyFromDB(s.sqlite, debtRaw)
+		if err != nil {
+			return nil, fmt.Errorf("dashboard top debtor amount: %w", err)
+		}
+		debtors = append(debtors, domain.TopDebtor{ClientID: clientID, ClientName: clientName, DebtAmount: debt})
+	}
+	return debtors, rows.Err()
+}
+
 func (s *dashboardStore) OrderStatusDistribution(ctx context.Context) ([]domain.OrderStatusCount, error) {
 	rows, err := s.db.WithContext(ctx).Raw(
 		`SELECT status, COUNT(*)

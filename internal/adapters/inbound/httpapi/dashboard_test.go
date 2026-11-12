@@ -24,6 +24,9 @@ type stubDashboardService struct {
 	products     []domain.TopProduct
 	productsErr  error
 	topLimit     int
+	debtors      []domain.TopDebtor
+	debtorsErr   error
+	debtorsLimit int
 	distribution []domain.OrderStatusCount
 	distErr      error
 }
@@ -45,6 +48,11 @@ func (s *stubDashboardService) SalesTrend(context.Context) ([]domain.SalesTrendP
 func (s *stubDashboardService) TopProducts(_ context.Context, limit int) ([]domain.TopProduct, error) {
 	s.topLimit = limit
 	return s.products, s.productsErr
+}
+
+func (s *stubDashboardService) TopDebtors(_ context.Context, limit int) ([]domain.TopDebtor, error) {
+	s.debtorsLimit = limit
+	return s.debtors, s.debtorsErr
 }
 
 func (s *stubDashboardService) OrderStatusDistribution(context.Context) ([]domain.OrderStatusCount, error) {
@@ -207,11 +215,75 @@ func TestDashboardTopProductsShapeAndLimit(t *testing.T) {
 	}
 }
 
+func TestDashboardTopDebtorsShapeAndLimit(t *testing.T) {
+	service := &stubDashboardService{debtors: []domain.TopDebtor{
+		{ClientID: 2, ClientName: "Constructora SA", DebtAmount: decimal.RequireFromString("500000.00")},
+		{ClientID: 1, ClientName: "Juan Pérez", DebtAmount: decimal.RequireFromString("25000.50")},
+	}}
+	server := newDashboardTestServer(t, service)
+
+	status, raw := userRequest(t, http.MethodGet, server.URL+"/api/v1/dashboard/top-debtors", "user", nil)
+	if status != http.StatusOK {
+		t.Fatalf("status = %d body = %s", status, raw)
+	}
+	if service.debtorsLimit != 5 {
+		t.Fatalf("default limit = %d, want 5", service.debtorsLimit)
+	}
+	var body struct {
+		Clients []struct {
+			ClientID   int64       `json:"client_id"`
+			ClientName string      `json:"client_name"`
+			DebtAmount json.Number `json:"debt_amount"`
+		} `json:"clients"`
+	}
+	if err := json.Unmarshal(raw, &body); err != nil {
+		t.Fatal(err)
+	}
+	if len(body.Clients) != 2 ||
+		body.Clients[0].ClientID != 2 || body.Clients[0].ClientName != "Constructora SA" ||
+		body.Clients[0].DebtAmount.String() != "500000" ||
+		body.Clients[1].ClientID != 1 || body.Clients[1].DebtAmount.String() != "25000.5" {
+		t.Fatalf("top debtors body = %s", raw)
+	}
+
+	status, raw = userRequest(t, http.MethodGet, server.URL+"/api/v1/dashboard/top-debtors?limit=1", "user", nil)
+	if status != http.StatusOK || service.debtorsLimit != 1 {
+		t.Fatalf("limit 1 status = %d limit = %d body = %s", status, service.debtorsLimit, raw)
+	}
+	for _, limit := range []string{"", "0", "101", "-1", "abc"} {
+		status, raw = userRequest(t, http.MethodGet, server.URL+"/api/v1/dashboard/top-debtors?limit="+limit, "user", nil)
+		if status != http.StatusUnprocessableEntity {
+			t.Fatalf("limit %q status = %d body = %s, want 422", limit, status, raw)
+		}
+	}
+}
+
+func TestDashboardTopDebtorsEmptyAndAuth(t *testing.T) {
+	server := newDashboardTestServer(t, &stubDashboardService{})
+
+	status, raw := userRequest(t, http.MethodGet, server.URL+"/api/v1/dashboard/top-debtors", "user", nil)
+	if status != http.StatusOK {
+		t.Fatalf("status = %d body = %s", status, raw)
+	}
+	if string(raw) != `{"clients":[]}`+"\n" {
+		t.Fatalf("empty body = %q, want empty clients array", raw)
+	}
+
+	unauthenticated := []string{"", "bogus"}
+	for _, token := range unauthenticated {
+		status, raw = userRequest(t, http.MethodGet, server.URL+"/api/v1/dashboard/top-debtors", token, nil)
+		if status != http.StatusUnauthorized {
+			t.Fatalf("token %q: status = %d body = %s, want 401", token, status, raw)
+		}
+	}
+}
+
 func TestDashboardEmptyShapesAreArrays(t *testing.T) {
 	server := newDashboardTestServer(t, &stubDashboardService{})
 	for _, path := range []string{
 		"/api/v1/dashboard/sales-trend",
 		"/api/v1/dashboard/top-products",
+		"/api/v1/dashboard/top-debtors",
 		"/api/v1/dashboard/order-status-distribution",
 	} {
 		status, raw := userRequest(t, http.MethodGet, server.URL+path, "user", nil)

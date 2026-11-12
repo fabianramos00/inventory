@@ -104,6 +104,7 @@ func NewRouter(deps Deps) http.Handler {
 	mux.HandleFunc("GET /api/v1/dashboard/summary", dashboardHandler.Summary)
 	mux.HandleFunc("GET /api/v1/dashboard/sales-trend", dashboardHandler.SalesTrend)
 	mux.HandleFunc("GET /api/v1/dashboard/top-products", dashboardHandler.TopProducts)
+	mux.HandleFunc("GET /api/v1/dashboard/top-debtors", dashboardHandler.TopDebtors)
 	mux.HandleFunc("GET /api/v1/dashboard/order-status-distribution", dashboardHandler.OrderStatusDistribution)
 
 	mux.HandleFunc("GET /api/v1/sales", salesHandler.List)

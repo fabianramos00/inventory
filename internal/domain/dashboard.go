@@ -27,6 +27,12 @@ type TopProduct struct {
 	TotalSalesAmount  decimal.Decimal
 }
 
+type TopDebtor struct {
+	ClientID   int64
+	ClientName string
+	DebtAmount decimal.Decimal
+}
+
 type OrderStatusCount struct {
 	Status     string
 	Count      int64

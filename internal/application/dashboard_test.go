@@ -23,6 +23,9 @@ type fakeDashboardRepository struct {
 	topErr          error
 	topSince        time.Time
 	topLimit        int
+	debtors         []domain.TopDebtor
+	debtorsErr      error
+	debtorsLimit    int
 	distribution    []domain.OrderStatusCount
 	distributionErr error
 }
@@ -46,6 +49,11 @@ func (f *fakeDashboardRepository) SalesTrend(_ context.Context, start, end time.
 func (f *fakeDashboardRepository) TopProducts(_ context.Context, since time.Time, limit int) ([]domain.TopProduct, error) {
 	f.topSince, f.topLimit = since, limit
 	return f.top, f.topErr
+}
+
+func (f *fakeDashboardRepository) TopDebtors(_ context.Context, limit int) ([]domain.TopDebtor, error) {
+	f.debtorsLimit = limit
+	return f.debtors, f.debtorsErr
 }
 
 func (f *fakeDashboardRepository) OrderStatusDistribution(_ context.Context) ([]domain.OrderStatusCount, error) {
@@ -185,6 +193,55 @@ func TestDashboardTopProductsLimitAndWindow(t *testing.T) {
 	}
 	if want := time.Date(2026, time.October, 17, 12, 0, 0, 0, time.UTC); !repository.topSince.Equal(want) {
 		t.Fatalf("top products since = %s, want %s", repository.topSince, want)
+	}
+}
+
+func TestDashboardTopDebtors(t *testing.T) {
+	repository := &fakeDashboardRepository{
+		debtors: []domain.TopDebtor{
+			{ClientID: 2, ClientName: "Constructora SA", DebtAmount: decimal.RequireFromString("500000.00")},
+			{ClientID: 1, ClientName: "Juan Pérez", DebtAmount: decimal.RequireFromString("25000.50")},
+		},
+	}
+	service := dashboardServiceAt(repository, time.Now())
+
+	for _, limit := range []int{0, -1, 101} {
+		if _, err := service.TopDebtors(context.Background(), limit); !errors.Is(err, domain.ErrValidation) {
+			t.Fatalf("limit %d error = %v, want ErrValidation", limit, err)
+		}
+	}
+	if repository.debtorsLimit != 0 {
+		t.Fatalf("repository called with limit %d on rejected input", repository.debtorsLimit)
+	}
+
+	for _, limit := range []int{1, 5, 100} {
+		if _, err := service.TopDebtors(context.Background(), limit); err != nil {
+			t.Fatalf("limit %d error = %v", limit, err)
+		}
+		if repository.debtorsLimit != limit {
+			t.Fatalf("repository limit = %d, want %d", repository.debtorsLimit, limit)
+		}
+	}
+
+	debtors, err := service.TopDebtors(context.Background(), 5)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(debtors) != 2 || debtors[0].ClientID != 2 || !debtors[0].DebtAmount.Equal(decimal.RequireFromString("500000.00")) {
+		t.Fatalf("debtors = %+v", debtors)
+	}
+
+	empty, err := dashboardServiceAt(&fakeDashboardRepository{}, time.Now()).TopDebtors(context.Background(), 5)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if empty == nil || len(empty) != 0 {
+		t.Fatalf("empty debtors = %#v, want an empty slice", empty)
+	}
+
+	failing := &fakeDashboardRepository{debtorsErr: errors.New("boom")}
+	if _, err := dashboardServiceAt(failing, time.Now()).TopDebtors(context.Background(), 5); err == nil {
+		t.Fatal("expected repository error to surface")
 	}
 }
 

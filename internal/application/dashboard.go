@@ -74,6 +74,20 @@ func (s *DashboardService) TopProducts(ctx context.Context, limit int) ([]domain
 	return products, nil
 }
 
+func (s *DashboardService) TopDebtors(ctx context.Context, limit int) ([]domain.TopDebtor, error) {
+	if limit < 1 || limit > 100 {
+		return nil, fmt.Errorf("%w: limit must be between 1 and 100", domain.ErrValidation)
+	}
+	debtors, err := s.repository.TopDebtors(ctx, limit)
+	if err != nil {
+		return nil, err
+	}
+	if debtors == nil {
+		return []domain.TopDebtor{}, nil
+	}
+	return debtors, nil
+}
+
 func (s *DashboardService) OrderStatusDistribution(ctx context.Context) ([]domain.OrderStatusCount, error) {
 	rows, err := s.repository.OrderStatusDistribution(ctx)
 	if err != nil {
