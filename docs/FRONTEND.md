@@ -289,7 +289,8 @@ change the payload, the validation or the derived `payment_status` badge.
   - `['orders', ...]`, `['order', id]`, `['orderItems', id]`
   - `['clients', ...]`, `['client', id]`, `['providers', ...]`, `['users', ...]`
   - `['dashboardSummary']`, `['dashboardTrend']`, `['dashboardTopProducts']`,
-    `['dashboardOrderStatus']`, `['dashboardLowStock']`
+    `['dashboardOrderStatus']`, `['dashboardLowStock']`,
+    `['dashboardTopDebtors']`
 - Invalidate by prefix after writes. Forms call the API directly, then
   invalidate the related list, stats, and dashboard keys. Product updates
   also invalidate `['product', Number(id)]` so the detail view refetches the
@@ -412,17 +413,25 @@ change the payload, the validation or the derived `payment_status` badge.
 
 ### Dashboard
 
-- Data comes from the four read-only `/dashboard/*` endpoints through
+- Data comes from the five read-only `/dashboard/*` endpoints through
   `useDashboard`; the low-stock rail is not part of that contract. It uses
   `['dashboardLowStock']` (`stock_status: 'low_stock'`) and the exact
   `low_stock_count` from `['inventoryStats']`, falling back to the returned
   page length when stats fail.
 - KPI cards: `Ventas de hoy` = `total_sales_today`, `Saldo por cobrar` =
-  `pending_payment_sales`, `Pedidos pendientes` = `pending_orders`, and
-  `Stock bajo` = inventory stats. Money fields are COP currency
-  (`$ 1.234,56`); `pending_payment_sales` is the outstanding balance, never a
-  sale count. `delivered_orders` counts delivered sales, not purchase orders,
-  and is not shown in the KPI strip.
+  `pending_payment_sales`, `Valor del inventario · a precio de venta` =
+  `inventory_value`, and `Stock bajo` = inventory stats. Money fields are COP
+  currency (`$ 1.234,56`); `pending_payment_sales` is the outstanding balance,
+  never a sale count. There is no pending-orders KPI: the count lives only in
+  the «Pedidos» card's pending row. `delivered_orders` is not shown.
+- The debt amount appears exactly once (the KPI). The header finding is the
+  low-stock alert or the clean-state line, never debt; the only conditional
+  header action is «Ver stock bajo».
+- Card «Cuentas por cobrar» reads `['dashboardTopDebtors']`
+  (`GET /dashboard/top-debtors`, `limit=5`): up to 5 API-ordered rows
+  (client name left, red COP amount right), no rank numbers and no total; the
+  card link «Ver clientes» goes to `/clients`. Empty: «Todos los saldos al
+  día»; a failure is isolated to the card with a retry.
 - Trend `date` keys are `YYYY-MM-DD` Bogota calendar days. Derive weekday
   labels from the string itself (UTC noon/midnight) so the host timezone never
   shifts the displayed day. Seven zero-filled days are valid data; an empty

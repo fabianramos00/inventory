@@ -13,7 +13,7 @@ export default function DataCard({ title, action, children, className }: DataCar
     <div className={`${styles.card} ${className ?? ''}`}>
       {(title || action) && (
         <div className={styles.header}>
-          {title && <span className={styles.title}>{title}</span>}
+          {title && <h2 className={styles.title}>{title}</h2>}
           {action && <div>{action}</div>}
         </div>
       )}

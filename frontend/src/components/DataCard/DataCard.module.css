@@ -21,6 +21,7 @@
 }
 
 .title {
+  margin: 0;
   color: var(--ink-1);
   font-family: var(--font-sans);
   font-size: 16px;

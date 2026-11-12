@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { dashboardApi } from '@/lib/api/dashboard'
+import { dashboardApi, topDebtorsSchema } from '@/lib/api/dashboard'
 import { inventoryApi } from '@/lib/api/inventory'
 import { PAGE_LIMIT } from '@/lib/constants'
 
@@ -44,6 +44,14 @@ export function useDashboard() {
     },
   })
 
+  const topDebtors = useQuery({
+    queryKey: ['dashboardTopDebtors'],
+    queryFn: async () => {
+      const response = await dashboardApi.getTopDebtors()
+      return topDebtorsSchema.parse(response.data).clients
+    },
+  })
+
   const stats = useQuery({
     queryKey: ['inventoryStats'],
     queryFn: async () => {
@@ -61,6 +69,7 @@ export function useDashboard() {
     orderStatus: orderStatus.data,
     lowStock: lowStock.data?.items,
     lowStockTotal,
+    topDebtors: topDebtors.data,
     isLoading: summary.isLoading || trend.isLoading || topProducts.isLoading || orderStatus.isLoading || lowStock.isLoading || stats.isLoading,
     errors: {
       summary: summary.isError,
@@ -68,12 +77,14 @@ export function useDashboard() {
       topProducts: topProducts.isError,
       orderStatus: orderStatus.isError,
       lowStock: lowStock.isError,
+      topDebtors: topDebtors.isError,
     },
     refetch: {
       summary: summary.refetch,
       trend: trend.refetch,
       topProducts: topProducts.refetch,
       orderStatus: orderStatus.refetch,
+      topDebtors: topDebtors.refetch,
       lowStock: () => {
         lowStock.refetch()
         stats.refetch()

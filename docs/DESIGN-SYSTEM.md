@@ -141,6 +141,17 @@ Pending is never red. Debt money is red only when greater than zero.
 - Loading: static grey skeleton bars, no pulse.
 - Empty/error: keep the frame; show a message and a retry action.
 
+## Card list rows
+
+- A card body may be a vertical list of label + right-aligned money rows
+  (recognized pattern; Dashboard «Cuentas por cobrar» is the first use).
+  Reuse list-row spacing, 1px dividers, `tabular-nums`, and
+  `--destructive-ink` for debt amounts; do not invent per-card variants.
+- Rows are read-only text (not links) unless the spec says otherwise; the card
+  link in the header is the navigation affordance.
+- No card-level total when the aggregate already lives in a KPI on the same
+  page: the amount appears exactly once.
+
 ## KPI strip
 
 - Columns are shape-driven: every card declares its unit (`money` or `count`),
@@ -164,6 +175,10 @@ Pending is never red. Debt money is red only when greater than zero.
   to avoid wrapping.
 - Debt money is red (`--destructive-ink`) only while it is greater than zero,
   never for a count.
+- One label line per card is the default. A qualifier rides in the label text
+  itself, separated by `·` (Dashboard: «Valor del inventario · a precio de
+  venta») and wraps within the existing anatomy; no second label line and no
+  new anatomy until a ruling extends the KPI pattern.
 - Below 1024px the strip drops to two columns; a lead card spans the first
   row and the other three sit in a three-column row.
 - The loading skeleton uses the same shape and the same template, so the

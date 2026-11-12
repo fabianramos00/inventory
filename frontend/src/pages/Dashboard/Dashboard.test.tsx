@@ -12,16 +12,22 @@ const mocks = vi.hoisted(() => ({
   getOrderStatusDistribution: vi.fn(),
   getProducts: vi.fn(),
   getStats: vi.fn(),
+  getTopDebtors: vi.fn(),
 }))
 
-vi.mock('@/lib/api/dashboard', () => ({
-  dashboardApi: {
-    getSummary: mocks.getSummary,
-    getSalesTrend: mocks.getSalesTrend,
-    getTopProducts: mocks.getTopProducts,
-    getOrderStatusDistribution: mocks.getOrderStatusDistribution,
-  },
-}))
+vi.mock('@/lib/api/dashboard', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/api/dashboard')>()
+  return {
+    ...actual,
+    dashboardApi: {
+      getSummary: mocks.getSummary,
+      getSalesTrend: mocks.getSalesTrend,
+      getTopProducts: mocks.getTopProducts,
+      getOrderStatusDistribution: mocks.getOrderStatusDistribution,
+      getTopDebtors: mocks.getTopDebtors,
+    },
+  }
+})
 
 vi.mock('@/lib/api/inventory', () => ({
   inventoryApi: {
@@ -63,9 +69,12 @@ const topProduct = {
   total_sales_amount: 21,
 }
 
+const debtorA = { client_id: 7, client_name: 'Constructora Pérez', debt_amount: 50000 }
+const debtorB = { client_id: 3, client_name: 'Ferretería del Río', debt_amount: 1500 }
+
 function renderDashboard() {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  render(
+  return render(
     <QueryClientProvider client={queryClient}>
       <MemoryRouter>
         <Dashboard />
@@ -84,20 +93,53 @@ describe('Dashboard', () => {
     mocks.getStats.mockReset().mockResolvedValue({
       data: { total_products: 0, total_stock: 0, low_stock_count: 0, total_inventory_value: 0 },
     })
+    mocks.getTopDebtors.mockReset().mockResolvedValue({ data: { clients: [] } })
   })
 
-  it('renders pending payment sales as COP currency, never as a count', async () => {
+  it('renders exactly the four KPIs with COP money and the inventory-value qualifier', async () => {
     mocks.getSummary.mockResolvedValue({
-      data: { ...summary, total_sales_today: 2500, pending_payment_sales: 1234.5 },
+      data: { ...summary, total_sales_today: 2500, pending_payment_sales: 1234.5, inventory_value: 12500000 },
     })
     renderDashboard()
 
-    const unpaidLabel = await screen.findByText('Saldo por cobrar')
-    expect(unpaidLabel.parentElement?.textContent).toBe('Saldo por cobrar$ 1.234,50')
-    expect(screen.getByText('Ventas de hoy').parentElement?.textContent).toBe('Ventas de hoy$ 2.500,00')
-    expect(screen.getByText('Pedidos pendientes').parentElement?.textContent).toBe('Pedidos pendientes2')
-    expect(screen.getByText('Hay $ 1.234,50 por cobrar.')).toBeTruthy()
-    expect(screen.getByRole('link', { name: 'Revisar saldos por cobrar' })).toBeTruthy()
+    expect((await screen.findByText('Ventas de hoy')).parentElement?.textContent).toBe('Ventas de hoy$ 2.500,00')
+    expect(screen.getByText('Saldo por cobrar').parentElement?.textContent).toBe('Saldo por cobrar$ 1.234,50')
+    expect(screen.getByText('Valor del inventario · a precio de venta').parentElement?.textContent).toBe(
+      'Valor del inventario · a precio de venta$ 12.500.000,00',
+    )
+    expect(screen.getAllByText('Stock bajo')[0].parentElement?.textContent).toBe('Stock bajo0')
+    expect(screen.queryByText('Pedidos pendientes')).toBeNull()
+  })
+
+  it('keeps the debt amount on a single surface: the KPI, never the header', async () => {
+    mocks.getSummary.mockResolvedValue({
+      data: { ...summary, pending_payment_sales: 1234.5 },
+    })
+    mocks.getTopDebtors.mockResolvedValue({ data: { clients: [debtorA, debtorB] } })
+    renderDashboard()
+
+    await screen.findByText('Constructora Pérez')
+    expect(screen.queryByText(/Hay \$ .* por cobrar\./)).toBeNull()
+    expect(screen.queryByRole('link', { name: 'Revisar saldos por cobrar' })).toBeNull()
+    expect(screen.getByRole('link', { name: 'Ver clientes' }).getAttribute('href')).toBe('/clients')
+    const moneyTexts = screen.getAllByText((_, el) => el?.textContent === 'Saldo por cobrar$ 1.234,50')
+    expect(moneyTexts).toHaveLength(1)
+  })
+
+  it('marks the debt KPI negative only while the amount is greater than zero', async () => {
+    mocks.getSummary.mockResolvedValue({ data: { ...summary, pending_payment_sales: 1234.5 } })
+    const first = renderDashboard()
+
+    await screen.findByText('Saldo por cobrar')
+    const negative = document.querySelectorAll('[data-tone="negative"]')
+    expect(negative).toHaveLength(1)
+    expect(negative[0].textContent).toBe('$ 1.234,50')
+    first.unmount()
+
+    mocks.getSummary.mockResolvedValue({ data: { ...summary, pending_payment_sales: 0 } })
+    renderDashboard()
+    await screen.findByText('Saldo por cobrar')
+    expect(document.querySelectorAll('[data-tone="negative"]')).toHaveLength(0)
   })
 
   it('renders the order status distribution with counts and percentages', async () => {
@@ -309,7 +351,58 @@ describe('Dashboard', () => {
     expect(await screen.findByText('Ventas de hoy')).toBeTruthy()
   })
 
-  it('renders zero money KPIs as COP and zero pending orders as a count', async () => {
+  it('renders the receivables list in API order with red COP amounts and no total', async () => {
+    mocks.getTopDebtors.mockResolvedValue({ data: { clients: [debtorA, debtorB] } })
+    renderDashboard()
+
+    await screen.findByText('Cuentas por cobrar')
+    const rowA = screen.getByText('Constructora Pérez').closest('li')
+    const rowB = screen.getByText('Ferretería del Río').closest('li')
+    expect(rowA?.textContent).toBe('Constructora Pérez$ 50.000,00')
+    expect(rowB?.textContent).toBe('Ferretería del Río$ 1.500,00')
+    expect(rowA && rowB && rowA.compareDocumentPosition(rowB) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    const card = screen.getByText('Cuentas por cobrar').parentElement?.parentElement as HTMLElement
+    expect(within(card).queryByText(/Total/i)).toBeNull()
+    expect(mocks.getTopDebtors).toHaveBeenCalledTimes(1)
+  })
+
+  it('shows the receivables empty state and no list when nobody owes money', async () => {
+    renderDashboard()
+
+    await screen.findByText('Todos los saldos al día')
+    expect(screen.queryByRole('list')).toBeNull()
+  })
+
+  it('keeps a failed receivables request isolated and retries only that source', async () => {
+    mocks.getTopDebtors.mockRejectedValueOnce(new Error('debtors down'))
+    renderDashboard()
+
+    const alert = await screen.findByRole('alert')
+    expect(alert.textContent).toContain('No se pudieron cargar los saldos por cobrar.')
+    expect(screen.getByText('Total 7 días')).toBeTruthy()
+    expect(screen.getByText('Sin productos vendidos.')).toBeTruthy()
+
+    mocks.getTopDebtors.mockResolvedValue({ data: { clients: [debtorA] } })
+    fireEvent.click(within(alert).getByRole('button', { name: 'Reintentar' }))
+
+    await waitFor(() => expect(mocks.getTopDebtors).toHaveBeenCalledTimes(2))
+    expect(await screen.findByText('Constructora Pérez')).toBeTruthy()
+    expect(mocks.getSummary).toHaveBeenCalledTimes(1)
+    expect(mocks.getSalesTrend).toHaveBeenCalledTimes(1)
+    expect(mocks.getTopProducts).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps the receivables card frame with static skeleton bars while loading', async () => {
+    mocks.getTopDebtors.mockReturnValue(new Promise(() => {}))
+    renderDashboard()
+
+    await screen.findByText('Cuentas por cobrar')
+    expect(screen.getByRole('link', { name: 'Ver clientes' })).toBeTruthy()
+    expect(screen.queryByText('Todos los saldos al día')).toBeNull()
+    expect(screen.queryByText('Constructora Pérez')).toBeNull()
+  })
+
+  it('renders zero money KPIs as COP and zero debt as neutral', async () => {
     mocks.getSummary.mockResolvedValue({
       data: {
         inventory_value: 0,
@@ -324,8 +417,12 @@ describe('Dashboard', () => {
     const today = await screen.findByText('Ventas de hoy')
     expect(today.parentElement?.textContent).toBe('Ventas de hoy$ 0,00')
     expect(screen.getByText('Saldo por cobrar').parentElement?.textContent).toBe('Saldo por cobrar$ 0,00')
-    expect(screen.getByText('Pedidos pendientes').parentElement?.textContent).toBe('Pedidos pendientes0')
-    expect(screen.queryByText('Hay $ 0,00 por cobrar.')).toBeNull()
+    expect(screen.getByText('Valor del inventario · a precio de venta').parentElement?.textContent).toBe(
+      'Valor del inventario · a precio de venta$ 0,00',
+    )
+    expect(document.querySelectorAll('[data-tone="negative"]')).toHaveLength(0)
+    expect(screen.queryByText(/Hay \$ .*por cobrar\./)).toBeNull()
+    expect(screen.queryByText('Pedidos pendientes')).toBeNull()
   })
 
   it('keeps the trend calendar day when the host timezone is behind UTC', async () => {

@@ -48,17 +48,16 @@ function VentasTooltip({ active, label, payload }: VentasTooltipProps) {
 }
 
 export default function Dashboard() {
-  const { summary, trend, topProducts, orderStatus, lowStock, lowStockTotal, isLoading, errors, refetch } = useDashboard()
+  const { summary, trend, topProducts, orderStatus, lowStock, lowStockTotal, topDebtors, isLoading, errors, refetch } = useDashboard()
 
   const unpaidSales = summary?.pending_payment_sales ?? 0
   const lowStockItems = lowStock ?? []
   const lowStockCount = lowStockTotal ?? lowStockItems.length
-  const pendingOrders = summary?.pending_orders ?? 0
 
   const kpiCards: KpiCardConfig[] = [
     { label: 'Ventas de hoy', value: formatCurrency(summary?.total_sales_today ?? 0), kind: 'money', lead: true },
     { label: 'Saldo por cobrar', value: formatCurrency(unpaidSales), kind: 'money', tone: unpaidSales > 0 ? 'negative' : undefined },
-    { label: 'Pedidos pendientes', value: formatNumber(pendingOrders), kind: 'count' },
+    { label: 'Valor del inventario · a precio de venta', value: formatCurrency(summary?.inventory_value ?? 0), kind: 'money' },
     { label: 'Stock bajo', value: formatNumber(lowStockCount), kind: 'count' },
   ]
   const kpiKinds = kpiCards.map((card) => card.kind)
@@ -86,25 +85,22 @@ export default function Dashboard() {
             <div className={styles.skeletonCard} />
             <div className={styles.skeletonCard} />
           </div>
+          <div className={`${styles.skeletonCard} ${styles.skeletonReceivables}`} />
+          <div className={`${styles.skeletonCard} ${styles.skeletonTable}`} />
         </div>
-        <div className={`${styles.skeletonCard} ${styles.skeletonTable}`} />
       </div>
     )
   }
 
   const finding = errors.summary && !summary
     ? undefined
-    : unpaidSales > 0
-      ? `Hay ${formatCurrency(unpaidSales)} por cobrar.`
-      : lowStockCount > 0
-        ? `${formatNumber(lowStockCount)} productos bajo el mínimo.`
-        : 'Sin pendientes: ventas y stock al día.'
-
-  const contextualAction = unpaidSales > 0
-    ? { to: '/sales', label: 'Revisar saldos por cobrar' }
     : lowStockCount > 0
-      ? { to: '/inventory', label: 'Ver stock bajo' }
-      : null
+      ? `${formatNumber(lowStockCount)} productos bajo el mínimo.`
+      : 'Sin pendientes: ventas y stock al día.'
+
+  const contextualAction = lowStockCount > 0
+    ? { to: '/inventory', label: 'Ver stock bajo' }
+    : null
 
   const weeklyData = (trend && trend.length > 0)
     ? trend.map((item: SalesTrendData) => ({
@@ -299,40 +295,74 @@ export default function Dashboard() {
             )}
           </DataCard>
         </div>
-      </div>
 
-      <DataCard title="Top productos">
-        <DataTable
-          loading={false}
-          empty={topProductsData.length === 0}
-          error={errors.topProducts && !topProducts}
-          errorText="No se pudieron cargar los productos vendidos."
-          onRetry={refetch.topProducts}
-          emptyText="Sin productos vendidos."
+        <DataCard
+          title="Cuentas por cobrar"
+          className={styles.receivablesCard}
+          action={<Link className={styles.cardLink} to="/clients">Ver clientes</Link>}
         >
-          <thead>
-            <tr>
-              <th scope="col">Producto</th>
-              <th scope="col">Marca</th>
-              <th scope="col" className="num">Unidades</th>
-              <th scope="col" className="num">Ingresos</th>
-            </tr>
-          </thead>
-          <tbody>
-            {topProductsData.map((p) => (
-              <tr key={p.sku}>
-                <td>
-                  <span className={styles.productName}>{p.name}</span>
-                  <span className={styles.productSku}>{p.sku}</span>
-                </td>
-                <td><span className={styles.brandText}>{p.brand}</span></td>
-                <td className="num">{formatNumber(p.ventas)}</td>
-                <td className="num">{formatCurrency(p.revenue)}</td>
+          {topDebtors === undefined ? (
+            errors.topDebtors ? (
+              <ErrorState message="No se pudieron cargar los saldos por cobrar." onRetry={refetch.topDebtors} />
+            ) : (
+              <div className={styles.debtSkeleton} aria-hidden="true">
+                {Array.from({ length: 5 }).map((_, i) => (
+                  <div key={i} className={styles.debtSkeletonRow}>
+                    <span className={styles.debtSkeletonName} />
+                    <span className={styles.debtSkeletonAmount} />
+                  </div>
+                ))}
+              </div>
+            )
+          ) : topDebtors.length === 0 ? (
+            <p className={styles.cardEmpty}>Todos los saldos al día</p>
+          ) : (
+            <ul className={styles.debtList}>
+              {topDebtors.map((debtor) => (
+                <li key={debtor.client_id} className={styles.debtRow}>
+                  <span className={styles.debtName} title={debtor.client_name}>{debtor.client_name}</span>
+                  <span className={styles.debtAmount} title={formatCurrency(debtor.debt_amount)}>
+                    {formatCurrency(debtor.debt_amount)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </DataCard>
+
+        <DataCard title="Top productos" className={styles.tableCard}>
+          <DataTable
+            loading={false}
+            empty={topProductsData.length === 0}
+            error={errors.topProducts && !topProducts}
+            errorText="No se pudieron cargar los productos vendidos."
+            onRetry={refetch.topProducts}
+            emptyText="Sin productos vendidos."
+          >
+            <thead>
+              <tr>
+                <th scope="col">Producto</th>
+                <th scope="col">Marca</th>
+                <th scope="col" className="num">Unidades</th>
+                <th scope="col" className="num">Ingresos</th>
               </tr>
-            ))}
-          </tbody>
-        </DataTable>
-      </DataCard>
+            </thead>
+            <tbody>
+              {topProductsData.map((p) => (
+                <tr key={p.sku}>
+                  <td>
+                    <span className={styles.productName}>{p.name}</span>
+                    <span className={styles.productSku}>{p.sku}</span>
+                  </td>
+                  <td><span className={styles.brandText}>{p.brand}</span></td>
+                  <td className="num">{formatNumber(p.ventas)}</td>
+                  <td className="num">{formatCurrency(p.revenue)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </DataTable>
+        </DataCard>
+      </div>
     </div>
   )
 }
