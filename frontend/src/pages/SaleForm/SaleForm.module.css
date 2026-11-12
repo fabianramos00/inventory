@@ -72,3 +72,27 @@
 .saveButton {
   width: 100%;
 }
+
+/* Keyboard-focused combobox option mirrors the hover treatment. */
+.productOptionFocused {
+  background: var(--surface-hover);
+}
+
+/* Screen-reader-only label for state rows that are otherwise icon-only. */
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* DS mobile rule: 44px touch targets. */
+@media (max-width: 767px) {
+  .touchTarget {
+    width: 44px;
+    height: 44px;
+  }
+}

@@ -303,6 +303,14 @@ describe('SaleForm payload wiring', () => {
     await waitFor(() => expect(mocks.deleteSaleItem).toHaveBeenCalledWith(1, 11))
   })
 
+  it('names the item action buttons for assistive tech', () => {
+    renderSale()
+    fireEvent.click(editButtons()[0])
+
+    expect(screen.getByRole('button', { name: 'Guardar cambios' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Eliminar ítem' })).toBeTruthy()
+  })
+
   it('adds an item with product_id, quantity, delivered_quantity and unit_price', async () => {
     renderSale()
     fireEvent.click(editButtons()[0])
@@ -685,5 +693,52 @@ describe('SaleForm edit layout', () => {
     expect(screen.getByText('Pagado')).toBeTruthy()
     expect(screen.getByText('Saldo')).toBeTruthy()
     expect(screen.queryByText('Deuda')).toBeNull()
+  })
+})
+
+describe('SaleForm combobox accessibility', () => {
+  beforeEach(() => {
+    mocks.useSale.mockReturnValue({ sale: null, saleItems: [], isLoading: false, error: null })
+    mocks.getProducts.mockReset().mockResolvedValue({ data: { items: [product()], has_next: false, skip: 0, limit: 8 } })
+  })
+
+  it('moves aria-activedescendant and focus styling with the arrow keys', async () => {
+    renderSale('/sales/create')
+
+    const input = screen.getByRole('combobox', { name: 'Buscar producto' })
+    fireEvent.change(input, { target: { value: 'tal' } })
+    const option = await screen.findByRole('option', { name: /Taladro/ })
+    expect(option.id).toBe('sale-product-option-0')
+    expect(option.getAttribute('aria-selected')).toBe('false')
+    expect(input.getAttribute('aria-activedescendant')).toBeNull()
+
+    fireEvent.keyDown(input, { key: 'ArrowDown' })
+    expect(input.getAttribute('aria-activedescendant')).toBe('sale-product-option-0')
+    expect(option.className).toContain(saleStyles.productOptionFocused)
+
+    fireEvent.keyDown(input, { key: 'Escape' })
+    expect(input.getAttribute('aria-expanded')).toBe('false')
+    expect(input.getAttribute('aria-activedescendant')).toBeNull()
+
+    fireEvent.change(input, { target: { value: 'tala' } })
+    const reopened = await screen.findByRole('option', { name: /Taladro/ })
+    expect(reopened.className).not.toContain(saleStyles.productOptionFocused)
+  })
+
+  it('keeps the listbox options out of the tab order', async () => {
+    renderSale('/sales/create')
+
+    fireEvent.change(screen.getByRole('combobox', { name: 'Buscar producto' }), { target: { value: 'tal' } })
+    const option = await screen.findByRole('option', { name: /Taladro/ })
+
+    expect(option.getAttribute('tabindex')).toBe('-1')
+  })
+
+  it('formats the discard modal total with the locale currency', async () => {
+    renderSale('/sales/create')
+    await addProduct()
+    fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }))
+
+    expect(within(screen.getByRole('dialog')).getByText(/\$ 50,00/)).toBeTruthy()
   })
 })

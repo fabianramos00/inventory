@@ -113,7 +113,7 @@ export default function SaleForm() {
   const productSearchRef = useRef<HTMLDivElement>(null)
   const productSearchInputRef = useRef<HTMLInputElement>(null)
   const productResultsRef = useRef<HTMLDivElement>(null)
-  const productResultsFocusedIndex = useRef<number>(-1)
+  const [productFocusedIndex, setProductFocusedIndex] = useState(-1)
 
   const [apiError, setApiError] = useState<string | null>(null)
   const [itemsError, setItemsError] = useState<string | null>(null)
@@ -133,6 +133,15 @@ export default function SaleForm() {
     panel: productResultsRef,
     width: 'trigger',
   })
+
+  useEffect(() => {
+    if (!productSearchOpen || productFocusedIndex < 0) return
+    const option = productResultsRef.current
+      ?.querySelector<HTMLElement>(`[data-index="${productFocusedIndex}"]`)
+    if (option && typeof option.scrollIntoView === 'function') {
+      option.scrollIntoView({ block: 'nearest' })
+    }
+  }, [productSearchOpen, productFocusedIndex])
 
   useEffect(() => {
     if (!isCreateMode) return
@@ -168,7 +177,7 @@ export default function SaleForm() {
     setItems([])
     setProductSearch('')
     setProductSearchOpen(false)
-    productResultsFocusedIndex.current = -1
+    setProductFocusedIndex(-1)
     setItemError(null)
   }
 
@@ -258,7 +267,9 @@ export default function SaleForm() {
   function handleAddItem(product: Product) {
     setProductSearch('')
     setProductSearchOpen(false)
-    productResultsFocusedIndex.current = -1
+    setProductFocusedIndex(-1)
+    // Combobox pattern: focus stays on the input after selecting an option.
+    productSearchInputRef.current?.focus()
     if ((product.stock_quantity ?? 0) === 0) return
     if (items.some(i => i.product_id === product.id)) return
     const defaultPrice = product.sale_price ?? product.price ?? 0
@@ -468,22 +479,21 @@ export default function SaleForm() {
   function handleDropdownKeyDown(
     e: React.KeyboardEvent,
     optionsCount: number,
-    focusedIndex: React.MutableRefObject<number>,
+    currentIndex: number,
+    onMove: (index: number) => void,
     onSelect: (index: number) => void,
     onClose: () => void
   ) {
     if (e.key === 'ArrowDown') {
       e.preventDefault()
-      const next = Math.min(focusedIndex.current + 1, optionsCount - 1)
-      focusedIndex.current = next
+      onMove(Math.min(currentIndex + 1, optionsCount - 1))
     } else if (e.key === 'ArrowUp') {
       e.preventDefault()
-      const prev = Math.max(focusedIndex.current - 1, 0)
-      focusedIndex.current = prev
+      onMove(Math.max(currentIndex - 1, 0))
     } else if (e.key === 'Enter') {
       e.preventDefault()
-      if (focusedIndex.current >= 0 && focusedIndex.current < optionsCount) {
-        onSelect(focusedIndex.current)
+      if (currentIndex >= 0 && currentIndex < optionsCount) {
+        onSelect(currentIndex)
       }
     } else if (e.key === 'Escape') {
       e.preventDefault()
@@ -612,21 +622,30 @@ export default function SaleForm() {
                     onChange={e => {
                       setProductSearch(e.target.value)
                       setProductSearchOpen(e.target.value.trim() !== '')
-                      productResultsFocusedIndex.current = -1
+                      setProductFocusedIndex(-1)
                     }}
                     onKeyDown={e => handleDropdownKeyDown(
                       e,
                       productResults.length,
-                      productResultsFocusedIndex,
+                      productFocusedIndex,
+                      setProductFocusedIndex,
                       (idx) => {
                         const product = productResults[idx]
                         if (product) handleAddItem(product)
                       },
-                      () => setProductSearchOpen(false)
+                      () => {
+                        setProductSearchOpen(false)
+                        setProductFocusedIndex(-1)
+                      }
                     )}
                     autoComplete="off"
                     aria-expanded={productSearchOpen}
                     aria-controls={isCreateMode ? 'product-search-listbox' : 'product-results-list'}
+                    aria-activedescendant={
+                      productSearchOpen && productFocusedIndex >= 0
+                        ? `sale-product-option-${productFocusedIndex}`
+                        : undefined
+                    }
                     aria-autocomplete="list"
                     role="combobox"
                   />
@@ -645,20 +664,35 @@ export default function SaleForm() {
                     onKeyDown={e => handleDropdownKeyDown(
                       e,
                       productResults.length,
-                      productResultsFocusedIndex,
+                      productFocusedIndex,
+                      setProductFocusedIndex,
                       (idx) => {
                         const product = productResults[idx]
                         if (product) handleAddItem(product)
                       },
-                      () => setProductSearchOpen(false)
+                      () => {
+                        setProductSearchOpen(false)
+                        setProductFocusedIndex(-1)
+                      }
                     )}
                   >
                     {productLoading ? (
-                      <div className={`${styles.productOption} ${styles.optionLoading}`}>
-                        <Loader size={14} className={styles.spinner} />
+                      <div
+                        className={`${styles.productOption} ${styles.optionLoading}`}
+                        role="option"
+                        aria-disabled="true"
+                      >
+                        <Loader size={14} className={styles.spinner} aria-hidden="true" />
+                        <span className={saleStyles.srOnly}>Cargando…</span>
                       </div>
                     ) : productResults.length === 0 ? (
-                      <div className={`${styles.productOption} ${styles.productOptionEmpty}`}>Sin resultados</div>
+                      <div
+                        className={`${styles.productOption} ${styles.productOptionEmpty}`}
+                        role="option"
+                        aria-disabled="true"
+                      >
+                        Sin resultados
+                      </div>
                     ) : (
                       productResults.map((product, idx) => {
                         const isAdded = items.some(i => i.product_id === product.id)
@@ -670,7 +704,10 @@ export default function SaleForm() {
                             disabled={hasNoStock}
                             role="option"
                             aria-selected={isAdded}
-                            className={`${styles.productOption} ${styles.productOptionStacked} ${isAdded ? styles.productOptionAdded : ''} ${hasNoStock ? styles.productOptionDisabled : ''}`}
+                            aria-disabled={hasNoStock || undefined}
+                            id={`sale-product-option-${idx}`}
+                            tabIndex={-1}
+                            className={`${styles.productOption} ${styles.productOptionStacked} ${isAdded ? styles.productOptionAdded : ''} ${hasNoStock ? styles.productOptionDisabled : ''} ${idx === productFocusedIndex ? saleStyles.productOptionFocused : ''}`}
                             onClick={() => handleAddItem(product)}
                             title={hasNoStock ? 'Sin stock disponible' : ''}
                             data-index={idx}
@@ -746,10 +783,11 @@ export default function SaleForm() {
                           {!isCreateMode && (
                             <button
                               type="button"
-                              className={styles.itemSaveBtn}
+                              className={`${styles.itemSaveBtn} ${saleStyles.touchTarget}`}
                               onClick={() => handleSaveItem(item.product_id)}
                               disabled={savingItemId === item.id || deletingItemId === item.id}
                               title="Guardar cambios"
+                              aria-label="Guardar cambios"
                             >
                               {savingItemId === item.id
                                 ? <Loader size={13} className={styles.spinner} />
@@ -758,10 +796,11 @@ export default function SaleForm() {
                           )}
                           <button
                             type="button"
-                            className={styles.removeBtn}
+                            className={`${styles.removeBtn} ${saleStyles.touchTarget}`}
                             onClick={() => handleRemoveItem(item.product_id)}
                             disabled={deletingItemId === item.id || savingItemId === item.id}
                             title={isCreateMode ? 'Quitar producto' : item.id ? 'Eliminar ítem' : 'Descartar'}
+                            aria-label={isCreateMode ? 'Quitar producto' : item.id ? 'Eliminar ítem' : 'Descartar'}
                           >
                             {deletingItemId === item.id
                               ? <Loader size={13} className={styles.spinner} />
@@ -1225,7 +1264,7 @@ export default function SaleForm() {
       <DiscardChangesModal
         open={showDiscardModal}
         itemCount={items.length}
-        totalAmount={`$ ${draftTotal.toFixed(2)}`}
+        totalAmount={formatCurrency(draftTotal)}
         onStay={() => setShowDiscardModal(false)}
         onDiscard={() => {
           setShowDiscardModal(false)
