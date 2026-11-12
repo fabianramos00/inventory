@@ -161,3 +161,11 @@ messages or edit another scope.
   files. Persistent material lives in the owning doc (`docs/DECISIONS.md`,
   `docs/DESIGN-SYSTEM.md`, …) and must be promoted before deletion. Do not
   commit `docs/work/` to git.
+- **Time budgets and the escalation path.** Every delegation gets a wall-clock
+  budget: ~10 minutes for a normal fix/review, one full e2e battery maximum
+  per verification round (two runs only to prove a fix), ~30 minutes per
+  batch end to end. If an agent would exceed its budget, or the same defect
+  fails its second fix attempt, stop iterating: revert to the last verified
+  green state (commit or stash), record the defect with its reproduction,
+  and hand the decision back to the user. Never loop a third attempt without
+  a new user instruction, and never leave the suite red without saying so.
