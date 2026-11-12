@@ -28,9 +28,12 @@ function salesRoutes(): Routes {
 
 // --- Mobile sidebar sheet ----------------------------------------------------
 // The sheet is a 240ms transform transition (translateX(-100%) -> 0); the scrim
-// has no fade animation of its own and pops with the conditional render. With
-// ~20-35px of travel per frame the per-frame hop threshold does not apply, so
-// the guard asserts single-direction motion instead.
+// fades in over the same window with its own sheetScrimIn animation (120ms
+// --motion-base token) and, on close, runs sheetScrimOut through the
+// sheetScrimClosing class before unmounting on the token timer. Its opacity is
+// real motion now, so the guard samples it frame by frame like the panel.
+// With ~20-35px of slide travel per frame the per-frame hop threshold does not
+// apply to the sheet; the guard asserts single-direction motion instead.
 
 const SIDEBAR = 'aside[class*="sidebar"]'
 const SHEET_SCRIM = 'div[class*="sheetScrim"]'
@@ -52,7 +55,7 @@ test.describe('Sheet móvil', () => {
     const menuButton = page.getByRole('button', { name: 'Abrir menú' })
     await expect(menuButton).toBeVisible()
 
-    await startFrameRecorder(page, SIDEBAR)
+    await startFrameRecorder(page, [SIDEBAR, SHEET_SCRIM])
     await menuButton.click()
     await expect.poll(async () => (await sidebarOffsetX(page, SIDEBAR)) ?? -Infinity).toBeGreaterThanOrEqual(-0.5)
     await waitForRecorderSample(page)
@@ -65,14 +68,29 @@ test.describe('Sheet móvil', () => {
     })
     expect(slideDuration, 'la duración de la transición del sheet cambió').toBe('0.24s')
     const openFrames = await stopFrameRecorder(page)
-    const openXs = openFrames.map(frame => frame.x)
+    const openXs = framesOf(openFrames, 0).map(frame => frame.x)
     expect(openXs.length, 'sin muestras del deslizamiento').toBeGreaterThan(0)
     for (let i = 1; i < openXs.length; i++) {
       expect(openXs[i], 'el sheet retrocedió a mitad del deslizamiento').toBeGreaterThanOrEqual(openXs[i - 1] - 0.5)
     }
+
+    // The scrim fades in alongside the slide: opacity only rises, and every
+    // visible frame accepts pointer input (the pointer-events:none class is
+    // reserved for the exit).
+    const scrimOpen = framesOf(openFrames, 1)
+    expect(scrimOpen.length, 'sin muestras del fade-in del scrim').toBeGreaterThan(0)
+    for (let i = 1; i < scrimOpen.length; i++) {
+      expect(scrimOpen[i].o, 'la opacidad del scrim bajó a mitad del fade-in').toBeGreaterThanOrEqual(scrimOpen[i - 1].o - 0.05)
+    }
+    for (const frame of scrimOpen) {
+      expect(frame.pe, 'el scrim visible rechazó el puntero durante la apertura').not.toBe('none')
+    }
+    // End state: by the time the 240ms slide settled, the 120ms fade-in is over.
+    await expect(page.locator(SHEET_SCRIM)).toHaveCSS('opacity', '1')
+
     await expect(page.locator(SHEET_SCRIM)).toBeVisible()
 
-    await startFrameRecorder(page, SIDEBAR)
+    await startFrameRecorder(page, [SIDEBAR, SHEET_SCRIM])
     await page.keyboard.press('Escape')
     await expect(page.locator(SHEET_SCRIM)).toHaveCount(0)
     await expect.poll(() => page.evaluate(sel => {
@@ -83,10 +101,15 @@ test.describe('Sheet móvil', () => {
     }, SIDEBAR)).toBe(true)
     await waitForRecorderSample(page)
     const closeFrames = await stopFrameRecorder(page)
-    const closeXs = closeFrames.map(frame => frame.x)
+    const closeXs = framesOf(closeFrames, 0).map(frame => frame.x)
     for (let i = 1; i < closeXs.length; i++) {
       expect(closeXs[i], 'el sheet saltó a la derecha a mitad del cierre').toBeLessThanOrEqual(closeXs[i - 1] + 0.5)
     }
+    // The scrim unmounts detached only after sheetScrimOut finished: its
+    // opacity falls monotonically and actually leaves 1 behind.
+    const scrimClose = framesOf(closeFrames, 1)
+    assertFadeOutMonotonic(scrimClose)
+    expect(Math.min(...scrimClose.map(frame => frame.o)), 'el scrim no llegó a desvanecerse').toBeLessThanOrEqual(0.9)
   })
 
   test('(reduce) el sheet y el scrim terminan en estado final sin animación', async ({ page }) => {
@@ -100,6 +123,9 @@ test.describe('Sheet móvil', () => {
     await menuButton.click()
     await expect.poll(async () => (await sidebarOffsetX(page, SIDEBAR)) ?? -Infinity).toBeGreaterThanOrEqual(-0.5)
     await expect(page.locator(SHEET_SCRIM)).toBeVisible()
+    // Reduced motion disables the fade animations: the scrim is born and dies
+    // at its end states, so only opacity 1 while visible is asserted here.
+    await expect(page.locator(SHEET_SCRIM)).toHaveCSS('opacity', '1')
 
     await page.keyboard.press('Escape')
     await expect(page.locator(SHEET_SCRIM)).toHaveCount(0)
