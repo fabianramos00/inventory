@@ -229,9 +229,11 @@ Layout regressions are covered by two specs:
 - `e2e/kpi-strip.spec.ts` — on `/#/` the four KPI cards share one row, the
   lead amount stays on a single line with the ellipsis contract
   (`data-overflow="ellipsis"`, `white-space: nowrap`,
-  `text-overflow: ellipsis`) and its text is intact, and the two count
-  columns are narrower than the two money columns. Its unpaid seed sale
-  carries a `client_id`, per the anonymous-debt invariant.
+  `text-overflow: ellipsis`) and its text is intact, and the single count
+  column is narrower than the three money columns
+  (`money-money-money-count`; «Valor del inventario» replaced
+  «Pedidos pendientes», whose count lives only in the Pedidos card). Its
+  unpaid seed sale carries a `client_id`, per the anonymous-debt invariant.
 - `e2e/client-debt.spec.ts` — on `/#/clients/:id` a seeded unpaid sale shows
   `Saldo pendiente`; a partial client payment updates the header balance and
   the sale to `Parcial`; paying the rest yields `Sin deuda` and `Pagado`.
@@ -243,6 +245,11 @@ Layout regressions are covered by two specs:
 - `e2e/lists.spec.ts` — debounced search resets to page 1 with one request and
   pagination sends `skip = 10 * (page - 1)` for clients, providers, users, and
   inventory (mocked API, hash routes).
+- `e2e/dashboard.spec.ts` — besides the aggregate and offline-banner cases, a
+  seeded unpaid sale (50 × 10.000) makes the «Cuentas por cobrar» card list the
+  debtor with its COP amount in the `--destructive-ink` tone, the other four
+  cards render (no receivables error state), and the page has no horizontal
+  overflow at 1024px and 390px.
 
 Date filter expectations (`e2e/filters.spec.ts`):
 

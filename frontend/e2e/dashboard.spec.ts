@@ -147,12 +147,73 @@ test('los agregados del dashboard reflejan una venta y un pedido sembrados', asy
   }
 })
 
+test('la tarjeta de cuentas por cobrar lista los deudores con saldo en rojo', async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 768 })
+  const api = await createApiClient()
+  const suffix = uniqueSuffix()
+  let saleId: number | undefined
+  let productId: number | undefined
+  let clientId: number | undefined
+
+  try {
+    const catalog = await seedCatalog(api, suffix)
+    const product = await seedProduct(api, catalog, {
+      name: `Producto deuda ${suffix}`,
+      price: 10000,
+      cost: 1000,
+      stock_quantity: 100,
+    })
+    const client = await seedClient(api, suffix)
+    productId = product.id
+    clientId = client.id
+    // 50 x 10.000 = 500.000 de deuda: por encima de cualquier otra corrida paralela
+    const sale = await api.post<{ id: number }>('/sales', {
+      amount_paid: 0,
+      client_id: client.id,
+      items: [{ product_id: product.id, quantity: 50, delivered_quantity: 50, unit_price: 10000 }],
+    })
+    saleId = sale.id
+
+    await page.goto('/#/')
+    await expect(page.getByRole('heading', { name: 'Cuentas por cobrar', exact: true })).toBeVisible()
+    const row = page.locator('li').filter({ hasText: client.name })
+    await expect(row).toBeVisible()
+    await expect(row).toContainText('$ 500.000,00')
+    const amountColor = await row
+      .locator('span')
+      .filter({ hasText: '$ ' })
+      .evaluate(el => getComputedStyle(el).color)
+    const destructive = await page.evaluate(() => {
+      const probe = document.createElement('span')
+      probe.style.color = 'var(--destructive-ink)'
+      document.body.appendChild(probe)
+      const color = getComputedStyle(probe).color
+      probe.remove()
+      return color
+    })
+    expect(amountColor).toBe(destructive)
+    await expect(page.getByText('No se pudieron cargar los saldos por cobrar.')).toHaveCount(0)
+    for (const title of ['Ventas de los últimos 7 días', 'Pedidos', 'Stock bajo', 'Top productos']) {
+      await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible()
+    }
+    await expectNoHorizontalOverflow(page)
+
+    await page.setViewportSize({ width: 390, height: 844 })
+    await expectNoHorizontalOverflow(page)
+  } finally {
+    if (saleId) await api.delete(`/sales/${saleId}`).catch(() => undefined)
+    if (productId) await api.delete(`/inventory/products/${productId}`).catch(() => undefined)
+    if (clientId) await api.delete(`/sales/clients/${clientId}`).catch(() => undefined)
+    await api.dispose()
+  }
+})
+
 test('renderiza los KPIs y gráficos del dashboard en /#/', async ({ page }) => {
   await page.goto('/#/')
   await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible()
   await expect(page.getByText('Ventas de hoy', { exact: true })).toBeVisible()
   await expect(page.getByText('Saldo por cobrar', { exact: true })).toBeVisible()
-  await expect(page.getByText('Pedidos pendientes', { exact: true })).toBeVisible()
+  await expect(page.getByText('Valor del inventario · a precio de venta', { exact: true })).toBeVisible()
   await expect(page.getByText('Ventas de los últimos 7 días')).toBeVisible()
   await expect(page.getByText('Top productos')).toBeVisible()
 })

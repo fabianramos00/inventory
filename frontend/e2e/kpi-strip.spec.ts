@@ -75,11 +75,13 @@ test('los cuatro KPI caben en una línea y el monto grande no se parte', async (
     expect(styles.clientHeight).toBeLessThanOrEqual(styles.lineHeight * 1.5)
     expect(styles.scrollHeight).toBeLessThanOrEqual(styles.clientHeight + styles.lineHeight * 0.5)
 
-    // The count columns are narrower than the money columns.
+    // money-money-money-count: the count column is narrower than the money
+    // columns (redesign spec: «Valor del inventario» replaced «Pedidos
+    // pendientes», pending count lives in the Pedidos card).
     const money = await page.locator('[data-kind="money"]').all()
     const counts = await page.locator('[data-kind="count"]').all()
-    expect(money).toHaveLength(2)
-    expect(counts).toHaveLength(2)
+    expect(money).toHaveLength(3)
+    expect(counts).toHaveLength(1)
     const moneyWidths = await Promise.all(money.map(card => card.boundingBox().then(box => box!.width)))
     const countWidths = await Promise.all(counts.map(card => card.boundingBox().then(box => box!.width)))
     expect(Math.max(...countWidths)).toBeLessThan(Math.min(...moneyWidths))
