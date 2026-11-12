@@ -66,6 +66,14 @@ func testDashboard(t *testing.T, repos *repositories) {
 		if distribution == nil || len(distribution) != 0 {
 			t.Fatalf("empty distribution = %#v, want an empty slice", distribution)
 		}
+
+		debtors, err := repos.dashboard.TopDebtors(ctx, 10)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if debtors == nil || len(debtors) != 0 {
+			t.Fatalf("empty debtors = %#v, want an empty slice", debtors)
+		}
 	})
 
 	category, err := repos.categories.Create(ctx, &domain.Category{Name: "Dashboard Category"})
@@ -258,6 +266,97 @@ func testDashboard(t *testing.T, repos *repositories) {
 			if rows[i].Status != expected.status || rows[i].Count != expected.count {
 				t.Fatalf("row %d = %q/%d, want %q/%d", i, rows[i].Status, rows[i].Count, expected.status, expected.count)
 			}
+		}
+	})
+
+	t.Run("top debtors order tie-break and filter", func(t *testing.T) {
+		client := func(name string) *domain.Client {
+			t.Helper()
+			created, err := repos.clients.Create(ctx, &domain.Client{
+				Name:      name,
+				CreatedAt: time.Date(2026, time.October, 1, 12, 0, 0, 0, time.UTC),
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			return created
+		}
+		debtSale := func(clientID int64, total, paid string) {
+			t.Helper()
+			if _, err := repos.sales.Create(ctx, &domain.Sale{
+				CreatedAt:      topSince,
+				TotalAmount:    saleDecimal(total),
+				AmountPaid:     saleDecimal(paid),
+				PaymentStatus:  domain.PaymentStatusPending,
+				DeliveryStatus: domain.DeliveryStatusPending,
+				ClientID:       &clientID,
+			}, nil); err != nil {
+				t.Fatal(err)
+			}
+		}
+
+		high := client("Dashboard Debtor High")
+		tieA := client("Dashboard Debtor Tie A")
+		tieB := client("Dashboard Debtor Tie B")
+		low := client("Dashboard Debtor Low")
+		settled := client("Dashboard Client Settled")
+		if tieA.ID >= tieB.ID {
+			t.Fatalf("tie ids = %d/%d, want tie A created first", tieA.ID, tieB.ID)
+		}
+
+		// Clients are created before any sale exists, so id order is stable on
+		// both backends and the debt sums are derived exactly like the sale
+		// service does: recompute the cached column after the sales.
+		debtSale(high.ID, "200.00", "0.00")
+		debtSale(tieA.ID, "75.00", "0.00")
+		debtSale(tieB.ID, "75.00", "0.00")
+		debtSale(low.ID, "50.00", "0.00")
+		debtSale(low.ID, "10.00", "15.00") // overpaid clamps to zero
+		debtSale(settled.ID, "30.00", "30.00")
+		for _, id := range []int64{high.ID, tieA.ID, tieB.ID, low.ID, settled.ID} {
+			if err := repos.clientDebt.SetClientDebt(ctx, id); err != nil {
+				t.Fatal(err)
+			}
+		}
+
+		debtors, err := repos.dashboard.TopDebtors(ctx, 10)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if debtors == nil {
+			t.Fatal("debtors = nil, want an empty-capable slice")
+		}
+		want := []struct {
+			id   int64
+			debt string
+		}{
+			{high.ID, "200.00"},
+			{tieA.ID, "75.00"},
+			{tieB.ID, "75.00"},
+			{low.ID, "50.00"},
+		}
+		if len(debtors) != len(want) {
+			t.Fatalf("debtors = %d rows (%+v), want %d", len(debtors), debtors, len(want))
+		}
+		for i, expected := range want {
+			if debtors[i].ClientID != expected.id {
+				t.Fatalf("debtor %d = %+v, want id %d debt %s (order debt DESC then id ASC)", i, debtors[i], expected.id, expected.debt)
+			}
+			assertDashboardMoney(t, "debtor amount", debtors[i].DebtAmount, expected.debt)
+			if debtors[i].ClientName == "" {
+				t.Fatalf("debtor %d has an empty name", i)
+			}
+		}
+		if debtors[0].ClientName != "Dashboard Debtor High" {
+			t.Fatalf("debtor name = %q, want Dashboard Debtor High", debtors[0].ClientName)
+		}
+
+		limited, err := repos.dashboard.TopDebtors(ctx, 2)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(limited) != 2 || limited[0].ClientID != high.ID || limited[1].ClientID != tieA.ID {
+			t.Fatalf("limited debtors = %+v, want the top two", limited)
 		}
 	})
 }
