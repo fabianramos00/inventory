@@ -1,5 +1,5 @@
 -- +goose Up
--- Auth-only schema for offline SQLite mode.
+-- Baseline: auth/identity tables for offline SQLite mode.
 
 CREATE TABLE users (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -21,5 +21,6 @@ CREATE TABLE refresh_tokens (
 CREATE INDEX ix_refresh_tokens_user_id ON refresh_tokens (user_id);
 
 -- +goose Down
+DROP INDEX ix_refresh_tokens_user_id;
 DROP TABLE refresh_tokens;
 DROP TABLE users;

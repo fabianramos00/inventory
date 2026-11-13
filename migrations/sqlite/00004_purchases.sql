@@ -1,6 +1,23 @@
 -- +goose Up
--- Supplier catalogs and purchase orders. Requires 00003_identity.sql and
--- 00004_products.sql.
+-- Baseline: providers, supplier catalogs, purchase orders, and order items.
+
+CREATE TABLE providers (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    name          TEXT NOT NULL,
+    contact_info  TEXT,
+    email         TEXT,
+    phone         TEXT,
+    created_by_id INTEGER,
+    CONSTRAINT ck_providers_name_len CHECK (length(name) <= 255),
+    CONSTRAINT ck_providers_contact_info_len
+        CHECK (contact_info IS NULL OR length(contact_info) <= 500),
+    CONSTRAINT ck_providers_email_len
+        CHECK (email IS NULL OR length(email) <= 255),
+    CONSTRAINT ck_providers_phone_len
+        CHECK (phone IS NULL OR length(phone) <= 50),
+    CONSTRAINT providers_created_by_id_fkey
+        FOREIGN KEY (created_by_id) REFERENCES users(id)
+) STRICT;
 
 CREATE TABLE supplier_catalogs (
     id               INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -78,3 +95,18 @@ CREATE TABLE order_items (
 
 CREATE INDEX ix_order_items_order_id ON order_items (order_id);
 CREATE INDEX ix_order_items_product_id ON order_items (product_id);
+
+-- +goose Down
+DROP INDEX ix_order_items_product_id;
+DROP INDEX ix_order_items_order_id;
+DROP INDEX ix_purchase_orders_payment_status;
+DROP INDEX ix_purchase_orders_order_date;
+DROP INDEX ix_purchase_orders_status;
+DROP INDEX ix_purchase_orders_provider_id;
+DROP INDEX ix_supplier_catalogs_provider_id;
+DROP INDEX ix_supplier_catalogs_product_id;
+-- Reverse creation order; children before the tables they reference.
+DROP TABLE order_items;
+DROP TABLE purchase_orders;
+DROP TABLE supplier_catalogs;
+DROP TABLE providers;
