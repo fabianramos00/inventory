@@ -190,17 +190,15 @@ a zero fraction or trimmed trailing zeros are accepted instead of failing.
 
 ## Migration and backfill tests
 
-`internal/db/sale_payments_migration_test.go` migrates a SQLite database to
-version 6, seeds legacy sales, then runs `00007_sale_payments`. It must prove:
+`internal/db/sale_payments_migration_test.go` checks the final schema shape
+created by the squashed baseline. It must prove:
 
-- `SUM(sale_payments.amount) = sales.amount_paid` for every sale.
-- Sales with `amount_paid = 0` get no payment rows.
-- Each paid legacy sale gets exactly one opening payment, copying amount,
-  method, creator, and sale timestamp; a null legacy method stays null.
-- The SQLite `sales` rebuild drops `payment_method` and its CHECK/index while
-  preserving ids, rows, STRICT mode, remaining constraints, and indexes.
+- `sales` has no `payment_method` column or index, keeps STRICT mode, and
+  keeps its remaining constraints and indexes.
+- New payments enforce a positive amount and a valid method, and `sales`
+  rejects an invalid `payment_status`.
 - Deleting a sale cascades its payment rows; `PRAGMA foreign_key_check` is
-  clean and new payments enforce positive amounts and valid methods.
+  clean.
 
 ## Playwright specs
 
@@ -423,10 +421,9 @@ parity matrix. Coverage:
   payment racing an item edit leaves the cache equal to the derived debt, and
   a sale client reassignment racing a payment neither deadlocks nor loses a
   cache update on either client.
-- `internal/db/client_debt_migration_test.go` migrates SQLite to version 7,
-  seeds legacy sales, then runs `00008_client_debt` and proves the integer-cent
-  backfill clamps overpaid sales, excludes anonymous sales, leaves
-  `updated_at` alone, defaults new clients to zero, and rejects negative debt.
+- `internal/db/client_debt_migration_test.go` proves the squashed baseline
+  stores `clients.debt_amount` as integer cents, defaults new clients to zero,
+  and rejects negative debt.
 - `frontend/src/pages/Clients/Clients.test.tsx`,
   `frontend/src/pages/ClientDetail/ClientDetail.test.tsx`,
   `frontend/src/components/ClientPaymentModal/ClientPaymentModal.test.tsx`, and
@@ -446,10 +443,10 @@ active-only results, name-only search, and the superuser-only `/users` list.
 
 ## Remaining risks
 
-- The PostgreSQL `00007_sale_payments` backfill, `sales.payment_method` drop,
-  and `00008_client_debt` backfill are not automated. Only the SQLite
-  migrations are exercised; validate the PostgreSQL path on a disposable
-  database copy before release.
+- The squashed baselines carry no backfills or rebuilds, so the only
+  PostgreSQL-specific migration risk is applying the four `Up`/`Down` files.
+  The schema tests exercise that path when `INVENTORY_TEST_DATABASE_URL` is
+  set; otherwise it is skipped.
 - A plain `go test ./...` skips every PostgreSQL suite when
   `INVENTORY_TEST_DATABASE_URL` is unset and still reports success. Run
   `scripts/verify.sh` (or export the variable) before trusting a green run.

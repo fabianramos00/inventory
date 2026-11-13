@@ -152,7 +152,7 @@ SQLite:
 - Migrations in `migrations/sqlite/`, embedded in the binary and run through
   goose.
 - The auth tables and the full business schema exist today
-  (`00001_auth.sql` plus `00002_catalog.sql` through `00006_sales.sql`).
+  (`00001_core.sql` through `00004_purchases.sql`).
   Catalog, product, client, provider, supplier catalog, sales, purchase order,
   and dashboard repositories and handlers are implemented on both backends.
 - SQLite is not encrypted at rest. The UI shows a persistent offline banner

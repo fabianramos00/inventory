@@ -363,11 +363,10 @@ The legacy API also accepted overpayment.
   `payment_method` only when `amount_paid > 0`, and uses it for the single
   opening payment; zero paid rejects a supplied method. `PUT /sales/{id}`
   accepts only `client_id`.
-- Migration `00007_sale_payments` creates the table, backfills exactly one
-  opening payment for every sale with `amount_paid > 0` (copying the old
-  method, creator, and sale timestamp), adds the payment index, then drops the
-  sale column. Legacy rows with a null method keep a null payment method; no
-  row is created for `amount_paid = 0`.
+- The baselines are squashed, so `00003_sales` creates the ledger in final
+  shape: no `sales.payment_method`, no opening-payment backfill, and the
+  payment index present. Legacy rows do not exist in any installable
+  database; imported data must map its old method onto the opening payment.
 - Reject overpayment on sale creation and on new payments with `422` when
   `amount > remaining debt`. Existing legacy overpaid sales remain readable
   and can still have payments deleted. `payment_method` on a sale filter
@@ -394,9 +393,9 @@ sales without overpaying or partially writing.
 
 - Add `clients.debt_amount` for O(1) reads: PostgreSQL
   `numeric(12,2) NOT NULL DEFAULT 0` with a non-negative `CHECK`; SQLite
-  integer cents with a non-negative range `CHECK`. Migration `00008` adds the
-  column and backfills it from `sales`. No new index: the recompute is served
-  by the existing `ix_sales_client_id`.
+  integer cents with a non-negative range `CHECK`. The squashed
+  `00003_sales` baseline declares the column in final shape with no backfill.
+  No new index: the recompute is served by the existing `ix_sales_client_id`.
 - Recompute the affected client from source inside the same transaction after
   every debt-affecting write: sale create, sale delete, item/total
   recalculation, client reassignment (old and new client), per-sale payment

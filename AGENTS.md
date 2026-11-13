@@ -262,6 +262,8 @@ A task is done only when:
 - No comments unless they explain why, not what.
 - Delete dead code instead of leaving it for later.
 - Keep the shortest working diff that solves the root cause.
+- Migrations: reversible by default (Down block required), immutable after
+  release; see docs/BACKEND.md.
 - Never simplify away validation, security, data-loss protection, or
   accessibility.
 - Mark deliberate shortcuts with a `ponytail:` comment naming the ceiling and
