@@ -1,73 +1,16 @@
 package db
 
 import (
-	"context"
 	"database/sql"
-	"path/filepath"
 	"strings"
 	"testing"
-
-	"github.com/pressly/goose/v3"
-
-	sqlitemigrations "inventory-desktop/migrations/sqlite"
 )
 
-func TestSQLiteSalePaymentsMigrationBackfillsOpeningPayments(t *testing.T) {
-	ctx := context.Background()
-	path := filepath.Join(t.TempDir(), "sale-payments-migration.sqlite")
-	_, conn, err := OpenSQLiteGORM(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { conn.Close() })
-
-	provider, err := goose.NewProvider(goose.DialectSQLite3, conn, sqlitemigrations.FS)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := provider.UpTo(ctx, 6); err != nil {
-		t.Fatal(err)
-	}
-
-	if _, err := conn.Exec(
-		`INSERT INTO users (full_name, email, hashed_password) VALUES (?, ?, ?)`,
-		"Migration User", "migration@example.test", "hash",
-	); err != nil {
-		t.Fatal(err)
-	}
-	var userID int64
-	if err := conn.QueryRow(`SELECT id FROM users WHERE email = ?`, "migration@example.test").Scan(&userID); err != nil {
-		t.Fatal(err)
-	}
-
-	insertSale := func(amountPaid int64, method any) int64 {
-		t.Helper()
-		res, err := conn.Exec(
-			`INSERT INTO sales (created_at, total_amount, amount_paid, payment_method, created_by_id)
-			 VALUES (?, ?, ?, ?, ?)`,
-			schemaTestTimestamp, amountPaid, amountPaid, method, userID,
-		)
-		if err != nil {
-			t.Fatal(err)
-		}
-		id, err := res.LastInsertId()
-		if err != nil {
-			t.Fatal(err)
-		}
-		return id
-	}
-	paidSaleID := insertSale(500, "CASH")
-	zeroSaleID := insertSale(0, nil)
-	nullMethodSaleID := insertSale(250, nil)
-
-	var salesBefore int
-	if err := conn.QueryRow(`SELECT count(*) FROM sales`).Scan(&salesBefore); err != nil {
-		t.Fatal(err)
-	}
-
-	if err := MigrateSQLite(ctx, conn); err != nil {
-		t.Fatal(err)
-	}
+// The squashed baseline creates the payment ledger in its final shape, so the
+// only thing left to guard is that shape: no sales.payment_method, the ledger
+// constraints, and the cascade from sales.
+func TestSQLiteSalePaymentsSchema(t *testing.T) {
+	conn := openMigratedSQLite(t)
 
 	var paymentMethodColumn int
 	if err := conn.QueryRow(
@@ -76,24 +19,7 @@ func TestSQLiteSalePaymentsMigrationBackfillsOpeningPayments(t *testing.T) {
 		t.Fatal(err)
 	}
 	if paymentMethodColumn != 0 {
-		t.Fatal("sales.payment_method still exists after migration")
-	}
-
-	var salesAfter int
-	if err := conn.QueryRow(`SELECT count(*) FROM sales`).Scan(&salesAfter); err != nil {
-		t.Fatal(err)
-	}
-	if salesAfter != salesBefore {
-		t.Fatalf("sales rows = %d, want %d preserved", salesAfter, salesBefore)
-	}
-	for _, id := range []int64{paidSaleID, zeroSaleID, nullMethodSaleID} {
-		var found int
-		if err := conn.QueryRow(`SELECT count(*) FROM sales WHERE id = ?`, id).Scan(&found); err != nil {
-			t.Fatal(err)
-		}
-		if found != 1 {
-			t.Fatalf("sale %d was not preserved by the rebuild", id)
-		}
+		t.Fatal("sales.payment_method exists, want the final ledger shape")
 	}
 
 	assertSalesIndexes(t, conn)
@@ -109,18 +35,40 @@ func TestSQLiteSalePaymentsMigrationBackfillsOpeningPayments(t *testing.T) {
 		t.Fatalf("sale_payments index rows = %d, want 1", indexCount)
 	}
 
-	// New rows must respect the payment constraints after the rebuild.
+	res, err := conn.Exec(
+		`INSERT INTO users (full_name, email, hashed_password) VALUES (?, ?, ?)`,
+		"Ledger User", "ledger@example.test", "hash",
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	userID, err := res.LastInsertId()
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err = conn.Exec(
+		`INSERT INTO sales (created_at, total_amount, amount_paid, created_by_id) VALUES (?, ?, ?, ?)`,
+		schemaTestTimestamp, 500, 500, userID,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	saleID, err := res.LastInsertId()
+	if err != nil {
+		t.Fatal(err)
+	}
+
 	for _, amount := range []int64{0, -1} {
 		if _, err := conn.Exec(
 			`INSERT INTO sale_payments (sale_id, amount, payment_method, created_at) VALUES (?, ?, 'CASH', ?)`,
-			zeroSaleID, amount, schemaTestTimestamp,
+			saleID, amount, schemaTestTimestamp,
 		); err == nil {
 			t.Fatalf("sale_payments accepted amount %d", amount)
 		}
 	}
 	if _, err := conn.Exec(
 		`INSERT INTO sale_payments (sale_id, amount, payment_method, created_at) VALUES (?, 1, 'BITCOIN', ?)`,
-		zeroSaleID, schemaTestTimestamp,
+		saleID, schemaTestTimestamp,
 	); err == nil {
 		t.Fatal("sale_payments accepted an invalid method")
 	}
@@ -128,63 +76,27 @@ func TestSQLiteSalePaymentsMigrationBackfillsOpeningPayments(t *testing.T) {
 		`INSERT INTO sales (created_at, total_amount, amount_paid, payment_status) VALUES (?, 1, 0, 'BOGUS')`,
 		schemaTestTimestamp,
 	); err == nil {
-		t.Fatal("rebuilt sales accepted an invalid payment_status")
+		t.Fatal("sales accepted an invalid payment_status")
 	}
 
-	assertPayments := func(saleID int64, wantRows int, wantAmount int64, wantMethod string) {
-		t.Helper()
-		var rows, amount, creator int64
-		var method, createdAt string
-		if err := conn.QueryRow(
-			`SELECT count(*), COALESCE(SUM(amount), 0), COALESCE(MAX(payment_method), ''),
-			        COALESCE(MAX(created_by_id), -1), COALESCE(MAX(created_at), '')
-			 FROM sale_payments WHERE sale_id = ?`, saleID,
-		).Scan(&rows, &amount, &method, &creator, &createdAt); err != nil {
-			t.Fatal(err)
-		}
-		if rows != int64(wantRows) || amount != wantAmount {
-			t.Fatalf("sale %d payments = %d rows / %d amount, want %d / %d", saleID, rows, amount, wantRows, wantAmount)
-		}
-		if wantRows == 0 {
-			return
-		}
-		if method != wantMethod {
-			t.Fatalf("sale %d payment method = %q, want %q", saleID, method, wantMethod)
-		}
-		if creator != userID {
-			t.Fatalf("sale %d payment creator = %d, want %d", saleID, creator, userID)
-		}
-		if createdAt != schemaTestTimestamp {
-			t.Fatalf("sale %d payment created_at = %q, want %q", saleID, createdAt, schemaTestTimestamp)
-		}
-	}
-	assertPayments(paidSaleID, 1, 500, "CASH")
-	assertPayments(zeroSaleID, 0, 0, "")
-	assertPayments(nullMethodSaleID, 1, 250, "")
-
-	if _, err := conn.Exec(`DELETE FROM sales WHERE id = ?`, paidSaleID); err != nil {
+	if _, err := conn.Exec(
+		`INSERT INTO sale_payments (sale_id, amount, payment_method, created_at, created_by_id)
+		 VALUES (?, 500, 'CASH', ?, ?)`,
+		saleID, schemaTestTimestamp, userID,
+	); err != nil {
 		t.Fatal(err)
 	}
-	assertPayments(paidSaleID, 0, 0, "")
-	assertPayments(nullMethodSaleID, 1, 250, "")
+
+	if _, err := conn.Exec(`DELETE FROM sales WHERE id = ?`, saleID); err != nil {
+		t.Fatal(err)
+	}
+	if got := countRows(t, conn, `SELECT count(*) FROM sale_payments WHERE sale_id = ?`, saleID); got != 0 {
+		t.Fatalf("sale_payments rows after sale delete = %d, want 0", got)
+	}
 
 	assertForeignKey(t, conn, "sale_payments", "sales", "sale_id", "CASCADE")
 	assertForeignKey(t, conn, "sale_payments", "users", "created_by_id", "NO ACTION")
 	assertForeignKey(t, conn, "sale_items", "sales", "sale_id", "NO ACTION")
-
-	rows, err := conn.Query(`PRAGMA foreign_key_check`)
-	if err != nil {
-		t.Fatal(err)
-	}
-	violation := rows.Next()
-	if err := rows.Err(); err != nil {
-		rows.Close()
-		t.Fatal(err)
-	}
-	rows.Close()
-	if violation {
-		t.Fatal("PRAGMA foreign_key_check reported violations after migration")
-	}
 }
 
 func assertSalesIndexes(t *testing.T, conn *sql.DB) {
@@ -216,11 +128,11 @@ func assertSalesIndexes(t *testing.T, conn *sql.DB) {
 	}
 	for name := range want {
 		if !got[name] {
-			t.Fatalf("rebuilt sales is missing index %s", name)
+			t.Fatalf("sales is missing index %s", name)
 		}
 	}
 	if got["ix_sales_payment_method"] {
-		t.Fatal("rebuilt sales still has ix_sales_payment_method")
+		t.Fatal("sales still has ix_sales_payment_method")
 	}
 }
 
@@ -242,14 +154,14 @@ func assertSalesConstraints(t *testing.T, conn *sql.DB) {
 		"sales_created_by_id_fkey",
 	} {
 		if !strings.Contains(ddl, name) {
-			t.Fatalf("rebuilt sales is missing constraint %s", name)
+			t.Fatalf("sales is missing constraint %s", name)
 		}
 	}
 	if strings.Contains(ddl, "payment_method") {
-		t.Fatal("rebuilt sales DDL still mentions payment_method")
+		t.Fatal("sales DDL still mentions payment_method")
 	}
 	if !strings.Contains(strings.ToUpper(ddl), "STRICT") {
-		t.Fatal("rebuilt sales is not STRICT")
+		t.Fatal("sales is not STRICT")
 	}
 }
 

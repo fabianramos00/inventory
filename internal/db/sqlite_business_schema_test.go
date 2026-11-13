@@ -3,6 +3,7 @@ package db
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -141,6 +142,77 @@ func TestSQLiteBusinessSchemaIntegrity(t *testing.T) {
 	if result != "ok" {
 		t.Fatalf("PRAGMA integrity_check = %q, want ok", result)
 	}
+}
+
+// Replaces the PRAGMA foreign_key_check the migrations used to run: goose
+// discards result rows, so an in-migration check can never fail a migration.
+func TestSQLiteMigrationsLeaveNoForeignKeyViolations(t *testing.T) {
+	conn := openMigratedSQLite(t)
+
+	if violations := foreignKeyViolations(t, sqliteConn(t, conn)); len(violations) != 0 {
+		t.Fatalf("foreign key violations after migrations:\n%s", strings.Join(violations, "\n"))
+	}
+}
+
+// Guards the guard: the check above must report a dangling reference, or it is
+// as dead as the PRAGMA it replaced.
+func TestSQLiteForeignKeyCheckCatchesDanglingReference(t *testing.T) {
+	conn := openMigratedSQLite(t)
+	pinned := sqliteConn(t, conn)
+
+	// Enforcement must be off on this connection to seed the corruption the
+	// check is meant to catch.
+	if _, err := pinned.ExecContext(context.Background(), `PRAGMA foreign_keys=OFF`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pinned.ExecContext(context.Background(),
+		`INSERT INTO sale_payments (sale_id, amount, created_at) VALUES (?, ?, ?)`,
+		999999, 1, schemaTestTimestamp,
+	); err != nil {
+		t.Fatal(err)
+	}
+	if violations := foreignKeyViolations(t, pinned); len(violations) == 0 {
+		t.Fatal("foreign_key_check found no violations for a dangling sale_payments.sale_id")
+	}
+}
+
+// sqliteConn pins a single connection so connection-scoped PRAGMAs apply to
+// the statements that follow.
+func sqliteConn(t *testing.T, conn *sql.DB) *sql.Conn {
+	t.Helper()
+	pinned, err := conn.Conn(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { pinned.Close() })
+	return pinned
+}
+
+func foreignKeyViolations(t *testing.T, conn *sql.Conn) []string {
+	t.Helper()
+	rows, err := conn.QueryContext(context.Background(), `PRAGMA foreign_key_check`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+
+	var violations []string
+	for rows.Next() {
+		var (
+			table  string
+			rowID  int64
+			parent string
+			fkID   int
+		)
+		if err := rows.Scan(&table, &rowID, &parent, &fkID); err != nil {
+			t.Fatal(err)
+		}
+		violations = append(violations, fmt.Sprintf("%s row %d -> %s (fk %d)", table, rowID, parent, fkID))
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	return violations
 }
 
 func TestSQLiteBusinessSchemaRejectsInvalidData(t *testing.T) {
