@@ -83,49 +83,14 @@ listed routes are implemented; protected pages sit under `AppLayout`, and
 `/#/users` is additionally gated by the superuser route. Playwright specs must
 use hash URLs.
 
-### Health check and offline banner
+### Health check
 
 - `GET /healthz` is unauthenticated and returns
-  `{ status: "ok", database: "sqlite" | "postgres" }`.
+  `{ status: "ok", database: "sqlite" }`. SQLite is the only backend.
 - `src/lib/api/health.ts` derives the root URL by stripping the `/api/v1`
-  suffix from `getApiBaseUrl()`, then requests `/healthz` before login. It uses
-  the plain axios client so no bearer token or refresh flow is involved.
-- `OfflineDatabaseBanner` renders inside `App` above the router, so it is
-  visible on `/#/login` and on every protected route. It renders only when
-  `database === "sqlite"`; it renders nothing for `postgres` or when the health
-  request fails. Health failure never blocks startup.
-- The banner is non-dismissable and uses `role="status"` without taking focus.
-  Its Spanish copy explains that data is stored locally on this computer, is
-  not synchronized, and the local file is not encrypted; users must protect
-  the equipment and keep backups.
-
-### Offline banner offset contract
-
-The banner sits above the router and pushes the page down by its rendered
-height. Because the sidebar, mobile header, and skip link are `position: fixed`,
-they must offset themselves instead of assuming the top of the viewport:
-
-- `OfflineDatabaseBanner` measures its own height with `ResizeObserver` and
-  sets `--offline-banner-height` on `document.documentElement`. The variable is
-  only present while `database === "sqlite"`; it is removed on cleanup, on
-  unmount, and whenever the banner is not rendered. The text wraps on narrow
-  windows, so the value is measured rather than hardcoded.
-- Consumers read it with a `0px` fallback, e.g.
-  `top: var(--offline-banner-height, 0px)`. Postgres mode therefore keeps the
-  original layout.
-- Sidebar desktop: `top: calc(12px + var(--offline-banner-height, 0px))` and
-  `height: calc(100dvh - 24px - var(--offline-banner-height, 0px))`.
-- Sidebar mobile and the mobile header start at
-  `top: var(--offline-banner-height, 0px)`.
-- The skip link starts at
-  `top: calc(8px + var(--offline-banner-height, 0px))` so it is not hidden
-  under the banner.
-- The app shell, main content, and login container use
-  `min-height: calc(100dvh - var(--offline-banner-height, 0px))` so the banner
-  does not add an artificial extra viewport of scroll.
-- Unit coverage asserts the variable is set for sqlite and removed on unmount
-  or non-sqlite. The visual overlap itself is covered by Playwright, where
-  geometry and stacking are observable.
+  suffix from `getApiBaseUrl()`, then requests `/healthz` with the plain axios
+  client so no bearer token or refresh flow is involved.
+- No database banner is rendered. Health failure never blocks startup.
 
 ### Inline notices
 

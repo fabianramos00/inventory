@@ -22,16 +22,6 @@ export async function bootstrap(page: Page) {
   })
 }
 
-export async function mockHealth(page: Page, database: 'sqlite' | 'postgres') {
-  await page.route('**/healthz', route =>
-    route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify({ status: 'ok', database }),
-    }),
-  )
-}
-
 export async function mockApi(page: Page, routes: Routes) {
   const calls: ApiCall[] = []
 

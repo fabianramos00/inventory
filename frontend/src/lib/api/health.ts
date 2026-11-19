@@ -1,7 +1,7 @@
 import axios from 'axios'
 import { getApiBaseUrl } from '@/lib/apiBase'
 
-export type DatabaseMode = 'sqlite' | 'postgres'
+export type DatabaseMode = 'sqlite'
 
 export interface HealthResponse {
   status: string

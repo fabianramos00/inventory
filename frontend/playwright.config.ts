@@ -1,5 +1,8 @@
 import process from 'node:process'
+import { fileURLToPath } from 'node:url'
 import { defineConfig, devices } from '@playwright/test'
+
+const databasePath = fileURLToPath(new URL('../.tmp/e2e.sqlite', import.meta.url))
 
 export default defineConfig({
   testDir: './e2e',
@@ -40,16 +43,13 @@ export default defineConfig({
   ],
   webServer: [
     {
-      command: 'cd .. && go run ./cmd/seed -superuser && go run ./cmd/server',
+      command: `rm -f '${databasePath}' '${databasePath}-wal' '${databasePath}-shm' && cd .. && go run ./cmd/seed -superuser && go run ./cmd/server`,
       url: 'http://127.0.0.1:8787/healthz',
       reuseExistingServer: false,
       timeout: 120_000,
       env: {
         PORT: '8787',
-        DATABASE_URL: process.env.DATABASE_URL
-          ?? process.env.INVENTORY_TEST_DATABASE_URL
-          ?? 'postgresql://inventory:inventory@127.0.0.1:5432/inventory_desktop_test',
-        DB_MODE: process.env.DB_MODE ?? 'postgres',
+        SQLITE_PATH: databasePath,
         SECRET_KEY: 'e2e-test-secret-0123456789abcdef',
         BCRYPT_ROUNDS: '4',
         AUTO_MIGRATE: 'true',
