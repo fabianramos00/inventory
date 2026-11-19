@@ -14,14 +14,13 @@ import (
 )
 
 type purchaseOrderStore struct {
-	db     *gorm.DB
-	sqlite bool
+	db *gorm.DB
 }
 
 var _ outbound.PurchaseOrderRepository = (*purchaseOrderStore)(nil)
 
 func NewPurchaseOrderStore(db *gorm.DB) outbound.PurchaseOrderRepository {
-	return &purchaseOrderStore{db: db, sqlite: db.Dialector.Name() == "sqlite"}
+	return &purchaseOrderStore{db: db}
 }
 
 func (s *purchaseOrderStore) Get(ctx context.Context, id int64) (*domain.PurchaseOrder, error) {
@@ -37,12 +36,8 @@ func (s *purchaseOrderStore) Get(ctx context.Context, id int64) (*domain.Purchas
 }
 
 func (s *purchaseOrderStore) GetForUpdate(ctx context.Context, id int64) (*domain.PurchaseOrder, error) {
-	query := "SELECT id FROM purchase_orders WHERE id = ?"
-	if !s.sqlite {
-		query += " FOR UPDATE"
-	}
 	var locked int64
-	err := s.db.WithContext(ctx).Raw(query, id).Row().Scan(&locked)
+	err := s.db.WithContext(ctx).Raw("SELECT id FROM purchase_orders WHERE id = ?", id).Row().Scan(&locked)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, domain.ErrNotFound
 	}
@@ -92,7 +87,7 @@ func (s *purchaseOrderStore) Create(ctx context.Context, order *domain.PurchaseO
 		order.ProviderID,
 		dbOrderStatus(order.Status),
 		Timestamp(order.OrderDate),
-		moneyToDB(s.sqlite, order.TotalAmount),
+		moneyToDB(order.TotalAmount),
 		nullableID(order.CreatedByID),
 		dbPurchasePaymentStatus(order.PaymentStatus),
 	).Scan(&id).Error
@@ -117,7 +112,7 @@ func (s *purchaseOrderStore) Update(ctx context.Context, id int64, order *domain
 		order.ProviderID,
 		dbOrderStatus(order.Status),
 		dbPurchasePaymentStatus(order.PaymentStatus),
-		moneyToDB(s.sqlite, order.TotalAmount),
+		moneyToDB(order.TotalAmount),
 		id,
 	)
 	if result.Error != nil {
@@ -211,8 +206,8 @@ func (s *purchaseOrderStore) CreateItem(ctx context.Context, item *domain.OrderI
 		item.OrderID,
 		item.ProductID,
 		item.Quantity,
-		moneyToDB(s.sqlite, item.UnitCost),
-		moneyToDB(s.sqlite, item.Subtotal),
+		moneyToDB(item.UnitCost),
+		moneyToDB(item.Subtotal),
 		item.SupplierSKU,
 	).Scan(&id).Error
 	if err != nil {
@@ -228,8 +223,8 @@ func (s *purchaseOrderStore) UpdateItem(ctx context.Context, item *domain.OrderI
 			quantity = ?, unit_cost = ?, subtotal = ?, supplier_sku = ?
 		 WHERE id = ? AND order_id = ?`,
 		item.Quantity,
-		moneyToDB(s.sqlite, item.UnitCost),
-		moneyToDB(s.sqlite, item.Subtotal),
+		moneyToDB(item.UnitCost),
+		moneyToDB(item.Subtotal),
 		item.SupplierSKU,
 		item.ID,
 		item.OrderID,
@@ -264,7 +259,7 @@ func (s *purchaseOrderStore) DeleteItems(ctx context.Context, orderID int64) err
 func (s *purchaseOrderStore) selectSQL() string {
 	return `SELECT
 		po.id, po.provider_id, po.status, po.payment_status, po.order_date,
-		` + moneySQL(s.sqlite, "po.total_amount") + `, po.created_by_id,
+		po.total_amount, po.created_by_id,
 		pv.id, pv.name, pv.contact_info, pv.email, pv.phone, pv.created_by_id
 	FROM purchase_orders po
 	LEFT JOIN providers pv ON pv.id = po.provider_id`
@@ -273,7 +268,7 @@ func (s *purchaseOrderStore) selectSQL() string {
 func (s *purchaseOrderStore) itemsSQL() string {
 	return `SELECT
 		oi.id, oi.order_id, oi.product_id, oi.quantity,
-		` + moneySQL(s.sqlite, "oi.unit_cost") + `, ` + moneySQL(s.sqlite, "oi.subtotal") + `,
+		oi.unit_cost, oi.subtotal,
 		oi.supplier_sku, p.name, p.sku, b.name, m.name, c.name
 	FROM order_items oi
 	JOIN products p ON p.id = oi.product_id
@@ -333,7 +328,7 @@ func (s *purchaseOrderStore) scanOrder(row rowScanner) (*domain.PurchaseOrder, e
 	); err != nil {
 		return nil, err
 	}
-	total, err := moneyFromDB(s.sqlite, totalRaw)
+	total, err := moneyFromDB(totalRaw)
 	if err != nil {
 		return nil, fmt.Errorf("decode order total: %w", err)
 	}
@@ -397,11 +392,11 @@ func (s *purchaseOrderStore) scanItem(row rowScanner) (*domain.OrderItem, error)
 	); err != nil {
 		return nil, err
 	}
-	unitCost, err := moneyFromDB(s.sqlite, unitCostRaw)
+	unitCost, err := moneyFromDB(unitCostRaw)
 	if err != nil {
 		return nil, fmt.Errorf("decode order item unit cost: %w", err)
 	}
-	subtotal, err := moneyFromDB(s.sqlite, subtotalRaw)
+	subtotal, err := moneyFromDB(subtotalRaw)
 	if err != nil {
 		return nil, fmt.Errorf("decode order item subtotal: %w", err)
 	}

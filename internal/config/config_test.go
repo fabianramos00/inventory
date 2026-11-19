@@ -29,18 +29,29 @@ func TestLookupRawTreatsBlankAsUnset(t *testing.T) {
 func TestLoadTrimsConfiguredValues(t *testing.T) {
 	isolateConfig(t)
 	t.Setenv("SECRET_KEY", strings.Repeat("a", 32))
-	t.Setenv("DATABASE_URL", "   ")
 	t.Setenv("ACCESS_TOKEN_MINUTES", " 45 ")
 
 	cfg, err := Load()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.DatabaseURL != defaultDatabaseURL {
-		t.Fatalf("DatabaseURL = %q, want the default %q", cfg.DatabaseURL, defaultDatabaseURL)
-	}
 	if cfg.AccessTokenMinutes != 45 {
 		t.Fatalf("AccessTokenMinutes = %d, want 45", cfg.AccessTokenMinutes)
+	}
+}
+
+func TestLoadIgnoresRemovedDatabaseKeys(t *testing.T) {
+	isolateConfig(t)
+	t.Setenv("SECRET_KEY", strings.Repeat("a", 32))
+	t.Setenv("DB_MODE", "postgres")
+	t.Setenv("DATABASE_URL", "postgresql://inventory:inventory@127.0.0.1:5432/inventory_desktop")
+
+	cfg, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasSuffix(cfg.SQLitePath, "inventory.sqlite") {
+		t.Fatalf("SQLitePath = %q, want the SQLite database", cfg.SQLitePath)
 	}
 }
 

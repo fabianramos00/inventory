@@ -18,11 +18,11 @@ import (
 	"inventory-desktop/internal/domain"
 )
 
-// TestAccessTokensAreBoundToBackendIssuer proves that an access token minted
-// by one backend's service is rejected by a service configured for the other
-// backend. Both services share one temporary SQLite store; only the issuer
-// differs, so a rejection cannot be explained by a missing user row.
-func TestAccessTokensAreBoundToBackendIssuer(t *testing.T) {
+// TestAccessTokensAreBoundToIssuer proves that an access token minted for a
+// different issuer is rejected. Both services share one temporary SQLite store;
+// only the issuer differs, so a rejection cannot be explained by a missing user
+// row.
+func TestAccessTokensAreBoundToIssuer(t *testing.T) {
 	ctx := context.Background()
 	gormDB, conn, err := db.OpenSQLiteGORM(filepath.Join(t.TempDir(), "issuer.sqlite"))
 	if err != nil {
@@ -53,39 +53,33 @@ func TestAccessTokensAreBoundToBackendIssuer(t *testing.T) {
 		security.NewAccessTokenIssuer(secret, 30*time.Minute, "inventory-desktop/sqlite"),
 		refreshTokens, 24*time.Hour,
 	)
-	postgresService := application.NewAuthService(
+	foreignService := application.NewAuthService(
 		users, tokens, passwords,
-		security.NewAccessTokenIssuer(secret, 30*time.Minute, "inventory-desktop/postgres"),
+		security.NewAccessTokenIssuer(secret, 30*time.Minute, "inventory-desktop/other"),
 		refreshTokens, 24*time.Hour,
 	)
 
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	userService := application.NewUserService(users, tokens, passwords)
-	sqliteServer := httptest.NewServer(httpapi.NewRouter(httpapi.Deps{Auth: sqliteService, Users: userService, Logger: logger, Backend: "sqlite"}))
-	defer sqliteServer.Close()
-	postgresServer := httptest.NewServer(httpapi.NewRouter(httpapi.Deps{Auth: postgresService, Users: userService, Logger: logger, Backend: "postgres"}))
-	defer postgresServer.Close()
+	server := httptest.NewServer(httpapi.NewRouter(httpapi.Deps{Auth: sqliteService, Users: userService, Logger: logger, Backend: "sqlite"}))
+	defer server.Close()
 
 	sqliteLogin, err := sqliteService.Login(ctx, user.Email, password)
 	if err != nil {
 		t.Fatal(err)
 	}
-	postgresLogin, err := postgresService.Login(ctx, user.Email, password)
+	foreignLogin, err := foreignService.Login(ctx, user.Email, password)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	t.Run("sqlite token rejected by postgres service", func(t *testing.T) {
-		assertProtectedStatus(t, postgresServer.URL, sqliteLogin.AccessToken, http.StatusUnauthorized)
-	})
-	t.Run("postgres token rejected by sqlite service", func(t *testing.T) {
-		assertProtectedStatus(t, sqliteServer.URL, postgresLogin.AccessToken, http.StatusUnauthorized)
+	t.Run("foreign issuer token rejected", func(t *testing.T) {
+		assertProtectedStatus(t, server.URL, foreignLogin.AccessToken, http.StatusUnauthorized)
 	})
 	t.Run("own tokens still authenticate", func(t *testing.T) {
 		// The test user is not a superuser, so reaching 403 proves the auth
 		// middleware accepted the token instead of rejecting it with 401.
-		assertProtectedStatus(t, sqliteServer.URL, sqliteLogin.AccessToken, http.StatusForbidden)
-		assertProtectedStatus(t, postgresServer.URL, postgresLogin.AccessToken, http.StatusForbidden)
+		assertProtectedStatus(t, server.URL, sqliteLogin.AccessToken, http.StatusForbidden)
 	})
 }
 

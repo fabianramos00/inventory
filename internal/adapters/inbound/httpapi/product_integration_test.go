@@ -26,9 +26,8 @@ import (
 )
 
 // This file is an independent, HTTP-level verification of the products module.
-// It runs the real router, service, and GORM repositories against both SQLite
-// and PostgreSQL instead of reusing the implementation-focused unit/contract
-// fixtures.
+// It runs the real router, service, and GORM repositories against SQLite
+// instead of reusing the implementation-focused unit/contract fixtures.
 
 type piFixture struct {
 	CategoryID  int64
@@ -127,15 +126,8 @@ type piError struct {
 	Code   string `json:"code"`
 }
 
-func TestProductEndpointsAgainstBothBackends(t *testing.T) {
-	t.Run("sqlite", func(t *testing.T) {
-		backend := newPISQLiteBackend(t)
-		runProductBackendSuite(t, backend)
-	})
-	t.Run("postgres", func(t *testing.T) {
-		backend := newPIPostgresBackend(t)
-		runProductBackendSuite(t, backend)
-	})
+func TestProductEndpoints(t *testing.T) {
+	runProductBackendSuite(t, newPISQLiteBackend(t))
 }
 
 func runProductBackendSuite(t *testing.T, backend *piBackend) {
@@ -156,18 +148,13 @@ func runProductBackendSuite(t *testing.T, backend *piBackend) {
 
 func newPISQLiteBackend(t *testing.T) *piBackend {
 	t.Helper()
-	gormDB, conn := openTestDB(t, "sqlite")
-	return newPIBackend(t, "sqlite", gormDB, conn)
+	gormDB, conn := openTestDB(t)
+	return newPIBackend(t, gormDB, conn)
 }
 
-func newPIPostgresBackend(t *testing.T) *piBackend {
+func newPIBackend(t *testing.T, gormDB *gorm.DB, conn *sql.DB) *piBackend {
 	t.Helper()
-	gormDB, conn := openTestDB(t, "postgres")
-	return newPIBackend(t, "postgres", gormDB, conn)
-}
-
-func newPIBackend(t *testing.T, name string, gormDB *gorm.DB, conn *sql.DB) *piBackend {
-	t.Helper()
+	const name = "sqlite"
 	ctx := context.Background()
 	b := &piBackend{
 		name:       name,
@@ -405,25 +392,14 @@ func (b *piBackend) assertStoredMoney(t *testing.T, productID int64, wantPrice, 
 	t.Helper()
 	wantPrice = decimal.RequireFromString(wantPrice).StringFixed(2)
 	wantCost = decimal.RequireFromString(wantCost).StringFixed(2)
-	if b.name == "sqlite" {
-		var price, cost int64
-		if err := b.gorm.Raw("SELECT price, cost FROM products WHERE id = ?", productID).Row().Scan(&price, &cost); err != nil {
-			t.Fatal(err)
-		}
-		gotPrice := decimal.New(price, -2)
-		gotCost := decimal.New(cost, -2)
-		if !gotPrice.Equal(decimal.RequireFromString(wantPrice)) || !gotCost.Equal(decimal.RequireFromString(wantCost)) {
-			t.Fatalf("sqlite stored money = %s/%s, want %s/%s", gotPrice, gotCost, wantPrice, wantCost)
-		}
-		return
-	}
-
-	var price, cost string
-	if err := b.gorm.Raw("SELECT price::text, cost::text FROM products WHERE id = ?", productID).Row().Scan(&price, &cost); err != nil {
+	var price, cost int64
+	if err := b.gorm.Raw("SELECT price, cost FROM products WHERE id = ?", productID).Row().Scan(&price, &cost); err != nil {
 		t.Fatal(err)
 	}
-	if price != wantPrice || cost != wantCost {
-		t.Fatalf("postgres stored money = %s/%s, want %s/%s", price, cost, wantPrice, wantCost)
+	gotPrice := decimal.New(price, -2)
+	gotCost := decimal.New(cost, -2)
+	if !gotPrice.Equal(decimal.RequireFromString(wantPrice)) || !gotCost.Equal(decimal.RequireFromString(wantCost)) {
+		t.Fatalf("stored money = %s/%s, want %s/%s", gotPrice, gotCost, wantPrice, wantCost)
 	}
 }
 
@@ -1102,30 +1078,24 @@ func testPIDelete(t *testing.T, b *piBackend) {
 
 func (b *piBackend) seedProductReference(t *testing.T, productID int64, kind string) {
 	t.Helper()
-	money := func(cents int64) any {
-		if b.name == "sqlite" {
-			return cents
-		}
-		return decimal.New(cents, -2).StringFixed(2)
-	}
 	const timestamp = "2026-01-01T00:00:00.000000000Z"
 
 	switch kind {
 	case "supplier_catalog":
-		if err := b.gorm.Exec("INSERT INTO supplier_catalogs (product_id, last_quoted_cost) VALUES (?, ?)", productID, money(100)).Error; err != nil {
+		if err := b.gorm.Exec("INSERT INTO supplier_catalogs (product_id, last_quoted_cost) VALUES (?, ?)", productID, 100).Error; err != nil {
 			t.Fatal(err)
 		}
 	case "purchase_order":
 		var orderID int64
 		if err := b.gorm.Raw(
 			"INSERT INTO purchase_orders (order_date, total_amount) VALUES (?, ?) RETURNING id",
-			timestamp, money(0),
+			timestamp, 0,
 		).Scan(&orderID).Error; err != nil {
 			t.Fatal(err)
 		}
 		if err := b.gorm.Exec(
 			"INSERT INTO order_items (order_id, product_id, quantity, unit_cost, subtotal) VALUES (?, ?, ?, ?, ?)",
-			orderID, productID, 1, money(100), money(100),
+			orderID, productID, 1, 100, 100,
 		).Error; err != nil {
 			t.Fatal(err)
 		}
@@ -1133,13 +1103,13 @@ func (b *piBackend) seedProductReference(t *testing.T, productID int64, kind str
 		var saleID int64
 		if err := b.gorm.Raw(
 			"INSERT INTO sales (created_at, total_amount, amount_paid) VALUES (?, ?, ?) RETURNING id",
-			timestamp, money(0), money(0),
+			timestamp, 0, 0,
 		).Scan(&saleID).Error; err != nil {
 			t.Fatal(err)
 		}
 		if err := b.gorm.Exec(
 			"INSERT INTO sale_items (sale_id, product_id, quantity, unit_price, subtotal, delivered_quantity) VALUES (?, ?, ?, ?, ?, ?)",
-			saleID, productID, 1, money(100), money(100), 1,
+			saleID, productID, 1, 100, 100, 1,
 		).Error; err != nil {
 			t.Fatal(err)
 		}

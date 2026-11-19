@@ -21,7 +21,7 @@ var (
 
 // clientPaymentAmount accepts only a plain JSON number: no strings, exponent,
 // NaN/Inf, more than two decimals, non-positive values, or amounts above the
-// numeric(12,2) ceiling.
+// money ceiling.
 type clientPaymentAmount struct {
 	decimal.Decimal
 }

@@ -73,7 +73,7 @@ func TestAccessTokenIssuerBindsIssuerAndTokenID(t *testing.T) {
 		t.Fatal("token id claim is missing")
 	}
 
-	other := NewAccessTokenIssuer("secret", time.Minute, "inventory-desktop/postgres")
+	other := NewAccessTokenIssuer("secret", time.Minute, "inventory-desktop/other")
 	if _, err := other.Parse(token); err == nil {
 		t.Fatal("expected a token from another backend issuer to be rejected")
 	}

@@ -8,9 +8,9 @@ import (
 
 const timestampLayout = "2006-01-02T15:04:05.000000000Z"
 
-// Timestamp keeps one UTC instant in a format PostgreSQL and SQLite compare
-// identically. SQLite stores TEXT, so the fixed width is what makes
-// lexicographic expiry checks chronological.
+// Timestamp keeps one UTC instant in a fixed-width text format. SQLite stores
+// TEXT, so the fixed width is what makes lexicographic expiry checks
+// chronological.
 type Timestamp time.Time
 
 func (t Timestamp) Value() (driver.Value, error) {

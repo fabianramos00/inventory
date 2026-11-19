@@ -14,27 +14,20 @@ import (
 )
 
 type clientDebtStore struct {
-	db     *gorm.DB
-	sqlite bool
+	db *gorm.DB
 }
 
 var _ outbound.ClientDebtRepository = (*clientDebtStore)(nil)
 
 func NewClientDebtStore(db *gorm.DB) outbound.ClientDebtRepository {
-	return &clientDebtStore{db: db, sqlite: db.Dialector.Name() == "sqlite"}
+	return &clientDebtStore{db: db}
 }
 
 func (s *clientDebtStore) Lock(ctx context.Context, id int64) (*domain.Client, error) {
-	if s.sqlite {
-		if err := s.db.WithContext(ctx).Exec("UPDATE clients SET id = id WHERE id = ?", id).Error; err != nil {
-			return nil, fmt.Errorf("lock client: %w", err)
-		}
+	if err := s.db.WithContext(ctx).Exec("UPDATE clients SET id = id WHERE id = ?", id).Error; err != nil {
+		return nil, fmt.Errorf("lock client: %w", err)
 	}
-	query := clientSelectSQL(s.sqlite) + " WHERE id = ?"
-	if !s.sqlite {
-		query += " FOR UPDATE"
-	}
-	client, err := scanClient(s.db.WithContext(ctx).Raw(query, id).Row(), s.sqlite)
+	client, err := scanClient(s.db.WithContext(ctx).Raw(clientSelectSQL()+" WHERE id = ?", id).Row())
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, domain.ErrNotFound
 	}
@@ -61,14 +54,14 @@ func (s *clientDebtStore) SetClientDebt(ctx context.Context, clientID int64) err
 func (s *clientDebtStore) DebtSum(ctx context.Context, clientID int64) (decimal.Decimal, error) {
 	var raw any
 	err := s.db.WithContext(ctx).Raw(
-		`SELECT `+moneySQL(s.sqlite, "COALESCE(SUM("+s.saleDebtSQL("s")+`), 0)`)+
+		`SELECT `+"COALESCE(SUM("+s.saleDebtSQL("s")+`), 0)`+
 			` FROM sales s WHERE s.client_id = ?`,
 		clientID,
 	).Row().Scan(&raw)
 	if err != nil {
 		return decimal.Zero, fmt.Errorf("sum client debt: %w", err)
 	}
-	debt, err := moneyFromDB(s.sqlite, raw)
+	debt, err := moneyFromDB(raw)
 	if err != nil {
 		return decimal.Zero, fmt.Errorf("decode client debt: %w", err)
 	}
@@ -76,19 +69,16 @@ func (s *clientDebtStore) DebtSum(ctx context.Context, clientID int64) (decimal.
 }
 
 func (s *clientDebtStore) saleDebtSQL(alias string) string {
-	if s.sqlite {
-		return fmt.Sprintf(
-			"CASE WHEN %[1]s.total_amount - %[1]s.amount_paid > 0 THEN %[1]s.total_amount - %[1]s.amount_paid ELSE 0 END",
-			alias,
-		)
-	}
-	return fmt.Sprintf("GREATEST(%[1]s.total_amount - %[1]s.amount_paid, 0)", alias)
+	return fmt.Sprintf(
+		"CASE WHEN %[1]s.total_amount - %[1]s.amount_paid > 0 THEN %[1]s.total_amount - %[1]s.amount_paid ELSE 0 END",
+		alias,
+	)
 }
 
 func (s *clientDebtStore) DebtorSales(ctx context.Context, clientID int64, limit int) ([]*domain.Sale, error) {
 	rows, err := s.db.WithContext(ctx).Raw(
-		`SELECT id, created_at, `+moneySQL(s.sqlite, "total_amount")+`, `+
-			moneySQL(s.sqlite, "amount_paid")+`
+		`SELECT id, created_at, `+"total_amount"+`, `+
+			"amount_paid"+`
 		 FROM sales
 		 WHERE client_id = ? AND amount_paid < total_amount
 		 ORDER BY created_at ASC, id ASC
@@ -114,11 +104,11 @@ func (s *clientDebtStore) scanDebtorSales(rows *sql.Rows) ([]*domain.Sale, error
 		if err := rows.Scan(&id, &createdAt, &totalRaw, &paidRaw); err != nil {
 			return nil, err
 		}
-		total, err := moneyFromDB(s.sqlite, totalRaw)
+		total, err := moneyFromDB(totalRaw)
 		if err != nil {
 			return nil, fmt.Errorf("decode debtor sale total: %w", err)
 		}
-		paid, err := moneyFromDB(s.sqlite, paidRaw)
+		paid, err := moneyFromDB(paidRaw)
 		if err != nil {
 			return nil, fmt.Errorf("decode debtor sale amount paid: %w", err)
 		}

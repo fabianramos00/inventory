@@ -13,14 +13,13 @@ import (
 )
 
 type stockStore struct {
-	db     *gorm.DB
-	sqlite bool
+	db *gorm.DB
 }
 
 var _ outbound.StockRepository = (*stockStore)(nil)
 
 func NewStockStore(db *gorm.DB) outbound.StockRepository {
-	return &stockStore{db: db, sqlite: db.Dialector.Name() == "sqlite"}
+	return &stockStore{db: db}
 }
 
 func (s *stockStore) LockForUpdate(ctx context.Context, ids []int64) (map[int64]int64, error) {
@@ -35,9 +34,6 @@ func (s *stockStore) LockForUpdate(ctx context.Context, ids []int64) (map[int64]
 		"SELECT id, stock_quantity FROM products WHERE id IN (%s) ORDER BY id",
 		placeholders,
 	)
-	if !s.sqlite {
-		query += " FOR UPDATE"
-	}
 	args := make([]any, len(ids))
 	for i, id := range ids {
 		args[i] = id

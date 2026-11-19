@@ -3,9 +3,7 @@ package persistence_test
 import (
 	"context"
 	"errors"
-	"os"
 	"path/filepath"
-	"slices"
 	"testing"
 	"time"
 
@@ -16,7 +14,6 @@ import (
 	"inventory-desktop/internal/db"
 	"inventory-desktop/internal/domain"
 	"inventory-desktop/internal/ports/outbound"
-	"inventory-desktop/tests/testdb"
 )
 
 // repositories is one backend wired to the port interfaces services consume.
@@ -41,42 +38,21 @@ type repositories struct {
 }
 
 func TestRepositoryContract(t *testing.T) {
-	backends := []struct {
-		name  string
-		setup func(*testing.T) *repositories
-	}{
-		{"sqlite", openSQLiteRepositories},
-		{"postgres", openPostgresRepositories},
-	}
-	searchIDs := map[string]map[string][]int64{}
-	for _, backend := range backends {
-		t.Run(backend.name, func(t *testing.T) {
-			repos := backend.setup(t)
-			t.Run("users", func(t *testing.T) {
-				testUsers(t, repos)
-				testUserListAndDelete(t, repos)
-				testUserOptions(t, repos)
-			})
-			t.Run("refresh tokens", func(t *testing.T) { testRefreshTokens(t, repos) })
-			t.Run("catalog", func(t *testing.T) { testCatalog(t, repos, searchIDs, backend.name) })
-			t.Run("products", func(t *testing.T) { testProducts(t, repos, backend.name) })
-			t.Run("clients", func(t *testing.T) { testClients(t, repos) })
-			t.Run("client debt", func(t *testing.T) { testClientDebt(t, repos) })
-			t.Run("sales", func(t *testing.T) { testSales(t, repos) })
-			t.Run("providers", func(t *testing.T) { testProviders(t, repos) })
-			t.Run("supplier catalogs", func(t *testing.T) { testSupplierCatalogs(t, repos) })
-			t.Run("purchase orders", func(t *testing.T) { testPurchaseOrders(t, repos) })
-		})
-	}
-	postgresIDs, postgresRan := searchIDs["postgres"]
-	if !postgresRan {
-		return
-	}
-	for query, want := range searchIDs["sqlite"] {
-		if got := postgresIDs[query]; !slices.Equal(got, want) {
-			t.Fatalf("search %q ids = %v on postgres, %v on sqlite", query, got, want)
-		}
-	}
+	repos := openSQLiteRepositories(t)
+	t.Run("users", func(t *testing.T) {
+		testUsers(t, repos)
+		testUserListAndDelete(t, repos)
+		testUserOptions(t, repos)
+	})
+	t.Run("refresh tokens", func(t *testing.T) { testRefreshTokens(t, repos) })
+	t.Run("catalog", func(t *testing.T) { testCatalog(t, repos) })
+	t.Run("products", func(t *testing.T) { testProducts(t, repos) })
+	t.Run("clients", func(t *testing.T) { testClients(t, repos) })
+	t.Run("client debt", func(t *testing.T) { testClientDebt(t, repos) })
+	t.Run("sales", func(t *testing.T) { testSales(t, repos) })
+	t.Run("providers", func(t *testing.T) { testProviders(t, repos) })
+	t.Run("supplier catalogs", func(t *testing.T) { testSupplierCatalogs(t, repos) })
+	t.Run("purchase orders", func(t *testing.T) { testPurchaseOrders(t, repos) })
 }
 
 func openSQLiteRepositories(t *testing.T) *repositories {
@@ -116,43 +92,10 @@ func newRepositories(gormDB *gorm.DB) *repositories {
 	}
 }
 
-func openPostgresRepositories(t *testing.T) *repositories {
-	t.Helper()
-	dsn := os.Getenv("INVENTORY_TEST_DATABASE_URL")
-	if dsn == "" {
-		t.Skip("set INVENTORY_TEST_DATABASE_URL to run the postgres contract suite")
-	}
-
-	ctx := context.Background()
-	release, err := testdb.Lock(ctx, dsn)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(release)
-
-	gormDB, conn, err := db.OpenPostgresGORM(dsn)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { conn.Close() })
-	if err := conn.PingContext(ctx); err != nil {
-		t.Fatal(err)
-	}
-	if err := db.MigratePostgres(ctx, conn); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := conn.ExecContext(ctx, "TRUNCATE users, categories, materials, brands, measurement_units, products, price_history, clients, sales, sale_items, providers, supplier_catalogs, purchase_orders, order_items RESTART IDENTITY CASCADE"); err != nil {
-		t.Fatal(err)
-	}
-	return newRepositories(gormDB)
-}
-
-func testCatalog(t *testing.T, repos *repositories, searchIDs map[string]map[string][]int64, backend string) {
+func testCatalog(t *testing.T, repos *repositories) {
 	t.Helper()
 	ctx := context.Background()
 
-	// Runs first so both freshly reset backends assign the same ids to these
-	// rows; the parity check at the end compares those ids across backends.
 	t.Run("literal wildcards", func(t *testing.T) {
 		ids := map[string]int64{}
 		for _, name := range []string{"100% cotton", "100 cotton", "a_b", "axb"} {
@@ -162,8 +105,6 @@ func testCatalog(t *testing.T, repos *repositories, searchIDs map[string]map[str
 			}
 			ids[name] = record.ID
 		}
-		searchIDs[backend] = map[string][]int64{}
-
 		for _, tt := range []struct{ name, query, want string }{
 			{"percent", "%", "100% cotton"},
 			{"underscore", "_", "a_b"},
@@ -176,7 +117,6 @@ func testCatalog(t *testing.T, repos *repositories, searchIDs map[string]map[str
 				if hasNext || len(items) != 1 || items[0].ID != ids[tt.want] {
 					t.Fatalf("search %q = %d items has_next=%v, want %q only", tt.query, len(items), hasNext, tt.want)
 				}
-				searchIDs[backend][tt.query] = []int64{items[0].ID}
 			})
 		}
 	})
@@ -422,7 +362,7 @@ func testCatalog(t *testing.T, repos *repositories, searchIDs map[string]map[str
 		}
 	})
 }
-func testProducts(t *testing.T, repos *repositories, backend string) {
+func testProducts(t *testing.T, repos *repositories) {
 	t.Helper()
 	ctx := context.Background()
 
@@ -496,15 +436,13 @@ func testProducts(t *testing.T, repos *repositories, backend string) {
 		if _, err := repos.products.Create(ctx, &duplicate); !errors.Is(err, domain.ErrConflict) {
 			t.Fatalf("duplicate sku error = %v, want ErrConflict", err)
 		}
-		if backend == "sqlite" {
-			var cents int64
-			err := repos.gorm.Raw("SELECT price FROM products WHERE id = ?", product.ID).Row().Scan(&cents)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if cents != 1025 {
-				t.Fatalf("stored price = %d cents, want 1025", cents)
-			}
+		var cents int64
+		scanErr := repos.gorm.Raw("SELECT price FROM products WHERE id = ?", product.ID).Row().Scan(&cents)
+		if scanErr != nil {
+			t.Fatal(scanErr)
+		}
+		if cents != 1025 {
+			t.Fatalf("stored price = %d cents, want 1025", cents)
 		}
 	})
 
@@ -649,11 +587,7 @@ func testProducts(t *testing.T, repos *repositories, backend string) {
 		}
 
 		referenced := create("CONTRACT-PROD-REFERENCED", "Contract Referenced", decimal.RequireFromString("1"), decimal.RequireFromString("1"), 1, 0)
-		cost := any("1.00")
-		if backend == "sqlite" {
-			cost = int64(100)
-		}
-		if err := repos.gorm.Exec("INSERT INTO supplier_catalogs (product_id, last_quoted_cost) VALUES (?, ?)", referenced.ID, cost).Error; err != nil {
+		if err := repos.gorm.Exec("INSERT INTO supplier_catalogs (product_id, last_quoted_cost) VALUES (?, ?)", referenced.ID, int64(100)).Error; err != nil {
 			t.Fatal(err)
 		}
 		if _, err := repos.products.Delete(ctx, referenced.ID); !errors.Is(err, domain.ErrForeignKeyViolation) {
@@ -1009,54 +943,28 @@ func testUserOptions(t *testing.T, repos *repositories) {
 	}
 }
 
-// TestPostgresUserDeleteForeignKeyViolation covers the adapter-specific FK
-// mapping. SQLite's offline schema has no non-cascading reference to users, so
-// only PostgreSQL can exercise it.
-func TestPostgresUserDeleteForeignKeyViolation(t *testing.T) {
-	dsn := os.Getenv("INVENTORY_TEST_DATABASE_URL")
-	if dsn == "" {
-		t.Skip("set INVENTORY_TEST_DATABASE_URL to run the postgres FK test")
-	}
-
+// TestUserDeleteForeignKeyViolation covers the adapter's FK error mapping for
+// a non-cascading reference to users.
+func TestUserDeleteForeignKeyViolation(t *testing.T) {
+	repos := openSQLiteRepositories(t)
 	ctx := context.Background()
-	release, err := testdb.Lock(ctx, dsn)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer release()
 
-	gormDB, conn, err := db.OpenPostgresGORM(dsn)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer conn.Close()
-	if err := conn.PingContext(ctx); err != nil {
-		t.Fatal(err)
-	}
-	if err := db.MigratePostgres(ctx, conn); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := conn.ExecContext(ctx, "TRUNCATE refresh_tokens, providers, users RESTART IDENTITY CASCADE"); err != nil {
-		t.Fatal(err)
-	}
+	user := createUser(t, repos, "referenced@contract.test")
 
-	users := gormstore.NewUserStore(gormDB)
-	user := createUser(t, &repositories{users: users}, "referenced@contract.test")
-
-	if _, err := conn.ExecContext(ctx,
-		"INSERT INTO providers (name, created_by_id) VALUES ($1, $2)",
+	if err := repos.gorm.Exec(
+		"INSERT INTO providers (name, created_by_id) VALUES (?, ?)",
 		"Proveedor con usuario", user.ID,
-	); err != nil {
+	).Error; err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
-		_, _ = conn.ExecContext(context.Background(), "DELETE FROM providers WHERE created_by_id = $1", user.ID)
+		_ = repos.gorm.Exec("DELETE FROM providers WHERE created_by_id = ?", user.ID).Error
 	})
 
-	if _, err := users.Delete(ctx, user.ID); !errors.Is(err, domain.ErrForeignKeyViolation) {
+	if _, err := repos.users.Delete(ctx, user.ID); !errors.Is(err, domain.ErrForeignKeyViolation) {
 		t.Fatalf("delete referenced user error = %v, want ErrForeignKeyViolation", err)
 	}
-	if _, err := users.GetByID(ctx, user.ID); err != nil {
+	if _, err := repos.users.GetByID(ctx, user.ID); err != nil {
 		t.Fatalf("referenced user must survive the failed delete: %v", err)
 	}
 }

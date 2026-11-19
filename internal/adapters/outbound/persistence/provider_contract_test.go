@@ -186,10 +186,7 @@ func testProviders(t *testing.T, repos *repositories) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		cost := any("1.00")
-		if repos.gorm.Dialector.Name() == "sqlite" {
-			cost = int64(100)
-		}
+		cost := int64(100)
 		var catalogID int64
 		if err := repos.gorm.Raw(
 			"INSERT INTO supplier_catalogs (provider_id, last_quoted_cost) VALUES (?, ?) RETURNING id",

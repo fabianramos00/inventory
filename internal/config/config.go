@@ -15,15 +15,12 @@ import (
 )
 
 const (
-	defaultDatabaseURL = "postgresql://inventory:inventory@127.0.0.1:5432/inventory_desktop"
 	defaultAccessMin   = 30
 	defaultRefreshDays = 7
 	defaultBcryptCost  = 12
 )
 
 type Config struct {
-	DBMode             string
-	DatabaseURL        string
 	SQLitePath         string
 	SecretKey          string
 	AccessTokenMinutes int
@@ -127,29 +124,12 @@ func Load() (*Config, error) {
 		}
 	}
 
-	databaseURL := lookup("DATABASE_URL")
-	if databaseURL == "" {
-		databaseURL = defaultDatabaseURL
-	}
-
-	dbMode := strings.ToLower(lookup("DB_MODE"))
-	if dbMode == "" {
-		dbMode = "auto"
-	}
-	switch dbMode {
-	case "auto", "postgres", "sqlite":
-	default:
-		return nil, fmt.Errorf("DB_MODE must be auto, postgres, or sqlite, got %q", dbMode)
-	}
-
 	sqlitePath, err := resolveSQLitePath(fileValues)
 	if err != nil {
 		return nil, err
 	}
 
 	return &Config{
-		DBMode:             dbMode,
-		DatabaseURL:        databaseURL,
 		SQLitePath:         sqlitePath,
 		SecretKey:          secret,
 		AccessTokenMinutes: accessMinutes,

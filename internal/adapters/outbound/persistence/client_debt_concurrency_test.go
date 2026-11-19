@@ -3,7 +3,7 @@ package persistence_test
 import (
 	"context"
 	"errors"
-	"os"
+	"path/filepath"
 	"sync"
 	"testing"
 	"time"
@@ -15,41 +15,18 @@ import (
 	"inventory-desktop/internal/db"
 	"inventory-desktop/internal/domain"
 	"inventory-desktop/internal/ports/inbound"
-	"inventory-desktop/tests/testdb"
 )
 
 // Client lock ordering must survive concurrent payments and a payment racing
 // an item edit: no overpayment and no stale debt cache.
 func TestClientDebtConcurrencyKeepsCacheConsistent(t *testing.T) {
-	dsn := os.Getenv("INVENTORY_TEST_DATABASE_URL")
-	if dsn == "" {
-		t.Skip("set INVENTORY_TEST_DATABASE_URL to run the client debt concurrency test")
-	}
-
 	ctx := context.Background()
-	release, err := testdb.Lock(ctx, dsn)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer release()
-
-	gormDB, conn, err := db.OpenPostgresGORM(dsn)
+	gormDB, conn, err := db.OpenSQLiteGORM(filepath.Join(t.TempDir(), "inventory.sqlite"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer conn.Close()
-	defer func() {
-		if _, err := conn.ExecContext(ctx, truncateSaleConcurrencyTables); err != nil {
-			t.Errorf("cleanup truncate: %v", err)
-		}
-	}()
-	if err := conn.PingContext(ctx); err != nil {
-		t.Fatal(err)
-	}
-	if err := db.MigratePostgres(ctx, conn); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := conn.ExecContext(ctx, truncateSaleConcurrencyTables); err != nil {
+	if err := db.MigrateSQLite(ctx, conn); err != nil {
 		t.Fatal(err)
 	}
 
@@ -134,14 +111,14 @@ func TestClientDebtConcurrencyKeepsCacheConsistent(t *testing.T) {
 		if !client.DebtAmount.Equal(expected) {
 			t.Fatalf("cached debt = %s, want %s", client.DebtAmount, expected)
 		}
-		var text string
+		var cents int64
 		if err := gormDB.Raw(
-			`SELECT COALESCE(SUM(GREATEST(total_amount - amount_paid, 0)), 0)::text
+			`SELECT COALESCE(SUM(CASE WHEN total_amount - amount_paid > 0 THEN total_amount - amount_paid ELSE 0 END), 0)
 			 FROM sales WHERE client_id = ?`, clientID,
-		).Row().Scan(&text); err != nil {
+		).Row().Scan(&cents); err != nil {
 			t.Fatal(err)
 		}
-		if derived := decimal.RequireFromString(text); !derived.Equal(client.DebtAmount) {
+		if derived := decimal.New(cents, -2); !derived.Equal(client.DebtAmount) {
 			t.Fatalf("derived debt = %s, cached = %s", derived, client.DebtAmount)
 		}
 	}
@@ -189,17 +166,17 @@ func TestClientDebtConcurrencyKeepsCacheConsistent(t *testing.T) {
 		assertCacheMatchesDerived(t, client.ID, "50.00")
 
 		var payments int
-		var paidText string
+		var paidCents int64
 		if err := gormDB.Raw(
-			`SELECT COUNT(*), COALESCE(SUM(amount), 0)::text FROM sale_payments
+			`SELECT COUNT(*), COALESCE(SUM(amount), 0) FROM sale_payments
 			 JOIN sales ON sales.id = sale_payments.sale_id WHERE sales.client_id = ?`, client.ID,
-		).Row().Scan(&payments, &paidText); err != nil {
+		).Row().Scan(&payments, &paidCents); err != nil {
 			t.Fatal(err)
 		}
 		if payments != 2 {
 			t.Fatalf("payment rows = %d, want 2 (one per allocated sale)", payments)
 		}
-		if paid := decimal.RequireFromString(paidText); !paid.Equal(decimal.RequireFromString("150.00")) {
+		if paid := decimal.New(paidCents, -2); !paid.Equal(decimal.RequireFromString("150.00")) {
 			t.Fatalf("payments sum = %s, want 150.00", paid)
 		}
 	})
@@ -269,14 +246,14 @@ func TestClientDebtConcurrencyKeepsCacheConsistent(t *testing.T) {
 			if err != nil {
 				t.Fatalf("get client %d: %v", clientID, err)
 			}
-			var text string
+			var cents int64
 			if err := gormDB.Raw(
-				`SELECT COALESCE(SUM(GREATEST(total_amount - amount_paid, 0)), 0)::text
+				`SELECT COALESCE(SUM(CASE WHEN total_amount - amount_paid > 0 THEN total_amount - amount_paid ELSE 0 END), 0)
 				 FROM sales WHERE client_id = ?`, clientID,
-			).Row().Scan(&text); err != nil {
+			).Row().Scan(&cents); err != nil {
 				t.Fatal(err)
 			}
-			derived := decimal.RequireFromString(text)
+			derived := decimal.New(cents, -2)
 			if !client.DebtAmount.Equal(derived) {
 				t.Fatalf("client %d cached debt = %s, derived = %s", clientID, client.DebtAmount, derived)
 			}
@@ -324,14 +301,14 @@ func TestClientDebtConcurrencyKeepsCacheConsistent(t *testing.T) {
 			t.Fatalf("moved sale client = %v, want %d", moved.ClientID, toClient.ID)
 		}
 
-		var paidText string
+		var paidCents int64
 		if err := gormDB.Raw(
-			`SELECT COALESCE(SUM(amount), 0)::text FROM sale_payments WHERE sale_id IN (?, ?)`,
+			`SELECT COALESCE(SUM(amount), 0) FROM sale_payments WHERE sale_id IN (?, ?)`,
 			movedSale.ID, otherSale.ID,
-		).Row().Scan(&paidText); err != nil {
+		).Row().Scan(&paidCents); err != nil {
 			t.Fatal(err)
 		}
-		paid := decimal.RequireFromString(paidText)
+		paid := decimal.New(paidCents, -2)
 		if paymentErr == nil {
 			if !paid.Equal(decimal.RequireFromString("120.00")) {
 				t.Fatalf("succeeded payment sum = %s, want 120.00", paid)

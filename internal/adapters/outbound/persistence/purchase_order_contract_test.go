@@ -110,22 +110,12 @@ func testPurchaseOrders(t *testing.T, repos *repositories) {
 		if rawStatus != "PENDING" || rawPayment != "PENDING" {
 			t.Fatalf("stored statuses = %q/%q, want PENDING/PENDING", rawStatus, rawPayment)
 		}
-		if repos.gorm.Dialector.Name() == "sqlite" {
-			var cents int64
-			if err := repos.gorm.Raw("SELECT total_amount FROM purchase_orders WHERE id = ?", order.ID).Row().Scan(&cents); err != nil {
-				t.Fatal(err)
-			}
-			if cents != 2100 {
-				t.Fatalf("sqlite total = %d cents, want 2100", cents)
-			}
-		} else {
-			var text string
-			if err := repos.gorm.Raw("SELECT total_amount::text FROM purchase_orders WHERE id = ?", order.ID).Row().Scan(&text); err != nil {
-				t.Fatal(err)
-			}
-			if text != "21.00" {
-				t.Fatalf("postgres total = %q, want 21.00", text)
-			}
+		var cents int64
+		if err := repos.gorm.Raw("SELECT total_amount FROM purchase_orders WHERE id = ?", order.ID).Row().Scan(&cents); err != nil {
+			t.Fatal(err)
+		}
+		if cents != 2100 {
+			t.Fatalf("stored total = %d cents, want 2100", cents)
 		}
 	})
 

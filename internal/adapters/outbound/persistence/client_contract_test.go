@@ -30,8 +30,8 @@ func testClients(t *testing.T, repos *repositories) {
 	str := func(value string) *string { return &value }
 
 	t.Run("create get and timestamps", func(t *testing.T) {
-		// PostgreSQL timestamptz keeps microseconds, SQLite keeps nanoseconds;
-		// microsecond-aligned values round-trip exactly on both.
+		// Timestamps keep microseconds, so microsecond-aligned values
+		// round-trip exactly.
 		createdAt := time.Date(2026, time.January, 2, 3, 4, 5, 123456000, time.UTC)
 		created, err := repos.clients.Create(ctx, &domain.Client{
 			Name:         "Timestamp Client",
@@ -199,10 +199,7 @@ func testClients(t *testing.T, repos *repositories) {
 
 	t.Run("delete referenced", func(t *testing.T) {
 		client := newClient("Referenced Client", str("REF-1"), nil, nil)
-		money := any("0.00")
-		if repos.gorm.Dialector.Name() == "sqlite" {
-			money = int64(0)
-		}
+		money := int64(0)
 		var saleID int64
 		if err := repos.gorm.Raw(
 			"INSERT INTO sales (created_at, total_amount, amount_paid, client_id) VALUES (?, ?, ?, ?) RETURNING id",

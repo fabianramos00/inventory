@@ -9,7 +9,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"os"
 	"strings"
 	"testing"
 	"time"
@@ -18,9 +17,7 @@ import (
 	"inventory-desktop/internal/adapters/outbound/persistence/gormstore"
 	"inventory-desktop/internal/adapters/outbound/security"
 	"inventory-desktop/internal/application"
-	"inventory-desktop/internal/db"
 	"inventory-desktop/internal/domain"
-	"inventory-desktop/tests/testdb"
 )
 
 type authUser struct {
@@ -44,33 +41,8 @@ type errorResponse struct {
 }
 
 func TestAuthFlow(t *testing.T) {
-	dsn := os.Getenv("INVENTORY_TEST_DATABASE_URL")
-	if dsn == "" {
-		t.Skip("set INVENTORY_TEST_DATABASE_URL to run the auth integration test")
-	}
-
 	ctx := context.Background()
-	// The contract suite truncates the same test database; serialize the two
-	// test binaries so neither deletes the other's fixture rows mid-test.
-	release, err := testdb.Lock(ctx, dsn)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer release()
-	gormDB, conn, err := db.OpenPostgresGORM(dsn)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer conn.Close()
-	if err := conn.PingContext(ctx); err != nil {
-		t.Fatal(err)
-	}
-	if err := db.MigratePostgres(ctx, conn); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := conn.ExecContext(ctx, "TRUNCATE refresh_tokens, users RESTART IDENTITY CASCADE"); err != nil {
-		t.Fatal(err)
-	}
+	gormDB, _ := openTestDB(t)
 
 	users := gormstore.NewUserStore(gormDB)
 	passwords := security.NewPasswordHasher(4)
@@ -96,7 +68,7 @@ func TestAuthFlow(t *testing.T) {
 		users,
 		tokens,
 		passwords,
-		security.NewAccessTokenIssuer("test-secret", 30*time.Minute, "inventory-desktop/postgres"),
+		security.NewAccessTokenIssuer("test-secret", 30*time.Minute, "inventory-desktop/sqlite"),
 		security.NewRefreshTokenService(),
 		7*24*time.Hour,
 	)

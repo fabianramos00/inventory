@@ -3,31 +3,26 @@ package bootstrap
 import (
 	"bytes"
 	"context"
-	"fmt"
+	"errors"
 	"io"
 	"log/slog"
-	"net"
 	"os"
 	"path/filepath"
 	"strings"
-	"sync"
 	"testing"
-	"time"
 
 	"inventory-desktop/internal/config"
+	"inventory-desktop/internal/db"
 	"inventory-desktop/internal/domain"
 )
-
-const unreachableDSN = "postgresql://inventory:inventory@127.0.0.1:1/inventory_desktop_test?connect_timeout=1"
 
 func discardLogger() *slog.Logger {
 	return slog.New(slog.NewTextHandler(io.Discard, nil))
 }
 
-func TestOpenSQLiteMode(t *testing.T) {
+func TestOpenSQLite(t *testing.T) {
 	ctx := context.Background()
 	cfg := &config.Config{
-		DBMode:      "sqlite",
 		SQLitePath:  filepath.Join(t.TempDir(), "data", "inventory.sqlite"),
 		AutoMigrate: true,
 	}
@@ -54,53 +49,9 @@ func TestOpenSQLiteMode(t *testing.T) {
 	}
 }
 
-func TestOpenPostgresModeFailsWhenUnreachable(t *testing.T) {
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-	cfg := &config.Config{
-		DBMode:      "postgres",
-		DatabaseURL: unreachableDSN,
-		SQLitePath:  filepath.Join(t.TempDir(), "fallback.sqlite"),
-		AutoMigrate: true,
-	}
-
-	stores, err := Open(ctx, cfg, discardLogger())
-	if err == nil {
-		stores.Closer()
-		t.Fatal("postgres mode silently succeeded with an unreachable server")
-	}
-	if stores != nil {
-		t.Fatalf("stores = %+v, want nil on failure", stores)
-	}
-}
-
-func TestOpenAutoFallsBackToSQLite(t *testing.T) {
-	ctx := context.Background()
-	cfg := &config.Config{
-		DBMode:      "auto",
-		DatabaseURL: unreachableDSN,
-		SQLitePath:  filepath.Join(t.TempDir(), "data", "inventory.sqlite"),
-		AutoMigrate: true,
-	}
-
-	stores, err := Open(ctx, cfg, discardLogger())
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { stores.Closer() })
-
-	if stores.Backend != "sqlite" {
-		t.Fatalf("backend = %q, want sqlite fallback", stores.Backend)
-	}
-	if _, err := os.Stat(cfg.SQLitePath); err != nil {
-		t.Fatalf("sqlite fallback file was not created: %v", err)
-	}
-}
-
 func TestSQLitePermissions(t *testing.T) {
 	ctx := context.Background()
 	cfg := &config.Config{
-		DBMode:      "sqlite",
 		SQLitePath:  filepath.Join(t.TempDir(), "nested", "inventory.sqlite"),
 		AutoMigrate: true,
 	}
@@ -128,155 +79,69 @@ func TestSQLitePermissions(t *testing.T) {
 	}
 }
 
-func TestTargetAttrsOmitsCredentials(t *testing.T) {
-	attrs := targetAttrs("postgresql://alice:s3cr3t@db.example.com:5432/store")
-	rendered := fmt.Sprint(attrs...)
+func TestOpenRejectsNewerSchema(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "data", "inventory.sqlite")
 
-	if !strings.Contains(rendered, "db.example.com:5432") {
-		t.Fatalf("target = %q, want the host and port", rendered)
-	}
-	if !strings.Contains(rendered, "store") {
-		t.Fatalf("target = %q, want the database name", rendered)
-	}
-	if strings.Contains(rendered, "alice") || strings.Contains(rendered, "s3cr3t") {
-		t.Fatalf("target = %q leaked the credentials", rendered)
-	}
-}
-
-func TestTargetAttrsFallsBackToGenericMarker(t *testing.T) {
-	attrs := targetAttrs("host=127.0.0.1 port=5432 dbname=store")
-	rendered := fmt.Sprint(attrs...)
-	if !strings.Contains(rendered, "unknown") {
-		t.Fatalf("target = %q, want the generic marker", rendered)
-	}
-	if strings.Contains(rendered, "5432") {
-		t.Fatalf("target = %q leaked a non-URI DSN", rendered)
-	}
-}
-
-func TestAutoFallbackLogsTargetAndFailHardHint(t *testing.T) {
-	var logs bytes.Buffer
-	logger := slog.New(slog.NewTextHandler(&logs, nil))
-	cfg := &config.Config{
-		DBMode:      "auto",
-		DatabaseURL: "postgresql://alice:s3cr3t@127.0.0.1:1/store",
-		SQLitePath:  filepath.Join(t.TempDir(), "data", "inventory.sqlite"),
-		AutoMigrate: true,
-	}
-
-	stores, err := Open(context.Background(), cfg, logger)
+	_, conn, err := db.OpenSQLiteGORM(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { stores.Closer() })
+	if err := db.MigrateSQLite(ctx, conn); err != nil {
+		t.Fatal(err)
+	}
+	for version := int64(5); version <= 8; version++ {
+		if _, err := conn.Exec("INSERT INTO goose_db_version (version_id, is_applied) VALUES (?, 1)", version); err != nil {
+			t.Fatal(err)
+		}
+	}
+	conn.Close()
 
-	rendered := logs.String()
-	if !strings.Contains(rendered, "set DB_MODE=postgres to fail hard") {
-		t.Fatalf("logs = %q, want the fail-hard hint", rendered)
+	cfg := &config.Config{SQLitePath: path, AutoMigrate: true}
+	if _, err := Open(ctx, cfg, discardLogger()); !errors.Is(err, db.ErrIncompatibleSchema) {
+		t.Fatalf("Open error = %v, want db.ErrIncompatibleSchema", err)
 	}
-	if !strings.Contains(rendered, "host=127.0.0.1:1") {
-		t.Fatalf("logs = %q, want the postgres host and port", rendered)
-	}
-	if !strings.Contains(rendered, "database=store") {
-		t.Fatalf("logs = %q, want the postgres database name", rendered)
-	}
-	if strings.Contains(rendered, "s3cr3t") {
-		t.Fatalf("logs = %q leaked the password", rendered)
+	if _, err := os.Stat(path); err != nil {
+		t.Fatalf("database file was removed: %v", err)
 	}
 }
 
-func TestOpenPostgresModePingTimesOut(t *testing.T) {
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
+func TestOpenAcceptsCurrentSchema(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "data", "inventory.sqlite")
+
+	cfg := &config.Config{SQLitePath: path, AutoMigrate: true}
+	first, err := Open(ctx, cfg, discardLogger())
 	if err != nil {
 		t.Fatal(err)
 	}
-	var mu sync.Mutex
-	var held []net.Conn
-	go func() {
-		for {
-			conn, err := listener.Accept()
-			if err != nil {
-				return
-			}
-			mu.Lock()
-			held = append(held, conn)
-			mu.Unlock()
-		}
-	}()
-	t.Cleanup(func() {
-		listener.Close()
-		mu.Lock()
-		defer mu.Unlock()
-		for _, conn := range held {
-			conn.Close()
-		}
-	})
+	first.Closer()
 
-	original := postgresPingTimeout
-	postgresPingTimeout = 300 * time.Millisecond
-	t.Cleanup(func() { postgresPingTimeout = original })
-
-	dsn := fmt.Sprintf("postgresql://inventory:inventory@%s/inventory_desktop_test?sslmode=disable", listener.Addr().String())
-	cfg := &config.Config{DBMode: "postgres", DatabaseURL: dsn}
-
-	start := time.Now()
-	stores, err := Open(context.Background(), cfg, discardLogger())
-	elapsed := time.Since(start)
-	if err == nil {
-		stores.Closer()
-		t.Fatal("postgres mode succeeded against a server that never answers")
+	second, err := Open(ctx, cfg, discardLogger())
+	if err != nil {
+		t.Fatalf("reopening a current database failed: %v", err)
 	}
-	if elapsed < 100*time.Millisecond {
-		t.Fatalf("ping failed after %v, expected it to wait for the %v timeout", elapsed, postgresPingTimeout)
-	}
-	if elapsed > 30*time.Second {
-		t.Fatalf("ping ignored the %v timeout and took %v", postgresPingTimeout, elapsed)
-	}
+	second.Closer()
 }
 
 func TestDescribeTarget(t *testing.T) {
-	cfg := &config.Config{
-		DatabaseURL: "postgresql://alice:s3cr3t@127.0.0.1:5432/inventory_desktop",
-		SQLitePath:  "/tmp/inventory.sqlite",
-	}
+	cfg := &config.Config{SQLitePath: "/tmp/inventory.sqlite"}
 
-	if got := DescribeTarget(cfg, "postgres"); got != "host=127.0.0.1:5432 database=inventory_desktop" {
-		t.Fatalf("DescribeTarget(postgres) = %q", got)
-	}
-	if got := DescribeTarget(cfg, "sqlite"); got != "path=/tmp/inventory.sqlite" {
-		t.Fatalf("DescribeTarget(sqlite) = %q", got)
+	if got := DescribeTarget(cfg); got != "path=/tmp/inventory.sqlite" {
+		t.Fatalf("DescribeTarget = %q", got)
 	}
 }
 
-func TestAnnounceSeedTargetWarnsOnSQLite(t *testing.T) {
-	cfg := &config.Config{
-		DatabaseURL: "postgresql://alice:s3cr3t@127.0.0.1:5432/inventory_desktop",
-		SQLitePath:  "/tmp/inventory.sqlite",
-	}
+func TestAnnounceSeedTarget(t *testing.T) {
+	cfg := &config.Config{SQLitePath: "/tmp/inventory.sqlite"}
 
 	var out bytes.Buffer
-	AnnounceSeedTarget(&out, cfg, "sqlite")
+	AnnounceSeedTarget(&out, cfg)
 	rendered := out.String()
 	if !strings.Contains(rendered, "backend=sqlite") {
 		t.Fatalf("output = %q, want the resolved backend", rendered)
 	}
 	if !strings.Contains(rendered, "path=/tmp/inventory.sqlite") {
 		t.Fatalf("output = %q, want the sqlite path", rendered)
-	}
-	if !strings.Contains(rendered, "warning") {
-		t.Fatalf("output = %q, want a warning that this seeds the offline database", rendered)
-	}
-	if strings.Contains(rendered, "s3cr3t") {
-		t.Fatalf("output = %q leaked the password", rendered)
-	}
-
-	out.Reset()
-	AnnounceSeedTarget(&out, cfg, "postgres")
-	rendered = out.String()
-	if !strings.Contains(rendered, "backend=postgres") || !strings.Contains(rendered, "database=inventory_desktop") {
-		t.Fatalf("output = %q, want the resolved postgres target", rendered)
-	}
-	if strings.Contains(rendered, "warning") {
-		t.Fatalf("output = %q, want no sqlite warning for postgres", rendered)
 	}
 }

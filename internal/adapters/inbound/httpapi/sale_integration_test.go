@@ -93,15 +93,8 @@ type siStats struct {
 	AmountPaidSum    json.Number `json:"amount_paid_sum"`
 }
 
-func TestSaleEndpointsAgainstBothBackends(t *testing.T) {
-	t.Run("sqlite", func(t *testing.T) {
-		backend := newSISQLiteBackend(t)
-		runSaleBackendSuite(t, backend)
-	})
-	t.Run("postgres", func(t *testing.T) {
-		backend := newSIPostgresBackend(t)
-		runSaleBackendSuite(t, backend)
-	})
+func TestSaleEndpoints(t *testing.T) {
+	runSaleBackendSuite(t, newSISQLiteBackend(t))
 }
 
 func runSaleBackendSuite(t *testing.T, backend *siBackend) {
@@ -373,18 +366,13 @@ func runSaleBackendSuite(t *testing.T, backend *siBackend) {
 
 func newSISQLiteBackend(t *testing.T) *siBackend {
 	t.Helper()
-	gormDB, conn := openTestDB(t, "sqlite")
-	return newSIBackend(t, "sqlite", gormDB, conn)
+	gormDB, conn := openTestDB(t)
+	return newSIBackend(t, gormDB, conn)
 }
 
-func newSIPostgresBackend(t *testing.T) *siBackend {
+func newSIBackend(t *testing.T, gormDB *gorm.DB, conn *sql.DB) *siBackend {
 	t.Helper()
-	gormDB, conn := openTestDB(t, "postgres")
-	return newSIBackend(t, "postgres", gormDB, conn)
-}
-
-func newSIBackend(t *testing.T, name string, gormDB *gorm.DB, conn *sql.DB) *siBackend {
-	t.Helper()
+	const name = "sqlite"
 	ctx := context.Background()
 	b := &siBackend{
 		name:     name,

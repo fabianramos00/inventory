@@ -15,20 +15,19 @@ import (
 )
 
 type dashboardStore struct {
-	db     *gorm.DB
-	sqlite bool
+	db *gorm.DB
 }
 
 var _ outbound.DashboardRepository = (*dashboardStore)(nil)
 
 func NewDashboardStore(db *gorm.DB) outbound.DashboardRepository {
-	return &dashboardStore{db: db, sqlite: db.Dialector.Name() == "sqlite"}
+	return &dashboardStore{db: db}
 }
 
 func (s *dashboardStore) Summary(ctx context.Context, todayStart time.Time) (*domain.DashboardSummary, error) {
 	var inventoryRaw any
 	if err := s.db.WithContext(ctx).Raw(
-		`SELECT ` + moneySQL(s.sqlite, "COALESCE(SUM(price * stock_quantity), 0)") + ` FROM products`,
+		`SELECT COALESCE(SUM(price * stock_quantity), 0) FROM products`,
 	).Row().Scan(&inventoryRaw); err != nil {
 		return nil, fmt.Errorf("dashboard inventory value: %w", err)
 	}
@@ -40,8 +39,8 @@ func (s *dashboardStore) Summary(ctx context.Context, todayStart time.Time) (*do
 	)
 	if err := s.db.WithContext(ctx).Raw(
 		`SELECT
-			`+moneySQL(s.sqlite, "COALESCE(SUM(CASE WHEN created_at >= ? THEN total_amount ELSE 0 END), 0)")+`,
-			`+moneySQL(s.sqlite, "COALESCE(SUM(CASE WHEN payment_status <> 'PAID' THEN total_amount - amount_paid ELSE 0 END), 0)")+`,
+			`+"COALESCE(SUM(CASE WHEN created_at >= ? THEN total_amount ELSE 0 END), 0)"+`,
+			`+"COALESCE(SUM(CASE WHEN payment_status <> 'PAID' THEN total_amount - amount_paid ELSE 0 END), 0)"+`,
 			COALESCE(SUM(CASE WHEN delivery_status = 'DELIVERED' THEN 1 ELSE 0 END), 0)
 		FROM sales`,
 		Timestamp(todayStart),
@@ -56,15 +55,15 @@ func (s *dashboardStore) Summary(ctx context.Context, todayStart time.Time) (*do
 		return nil, fmt.Errorf("dashboard pending orders: %w", err)
 	}
 
-	inventory, err := moneyFromDB(s.sqlite, inventoryRaw)
+	inventory, err := moneyFromDB(inventoryRaw)
 	if err != nil {
 		return nil, fmt.Errorf("dashboard inventory value: %w", err)
 	}
-	today, err := moneyFromDB(s.sqlite, todayRaw)
+	today, err := moneyFromDB(todayRaw)
 	if err != nil {
 		return nil, fmt.Errorf("dashboard sales today: %w", err)
 	}
-	pending, err := moneyFromDB(s.sqlite, pendingRaw)
+	pending, err := moneyFromDB(pendingRaw)
 	if err != nil {
 		return nil, fmt.Errorf("dashboard pending payment: %w", err)
 	}
@@ -79,7 +78,7 @@ func (s *dashboardStore) Summary(ctx context.Context, todayStart time.Time) (*do
 
 func (s *dashboardStore) SalesTrend(ctx context.Context, start, end time.Time) ([]domain.SalesTrendPoint, error) {
 	sales, err := s.trendSeries(ctx,
-		"SELECT "+s.dateSQL("s.created_at")+", "+moneySQL(s.sqlite, "COALESCE(SUM(s.total_amount), 0)")+
+		"SELECT "+s.dateSQL("s.created_at")+", "+"COALESCE(SUM(s.total_amount), 0)"+
 			" FROM sales s WHERE s.created_at >= ? AND s.created_at < ? GROUP BY 1 ORDER BY 1",
 		start, end,
 	)
@@ -87,7 +86,7 @@ func (s *dashboardStore) SalesTrend(ctx context.Context, start, end time.Time) (
 		return nil, fmt.Errorf("dashboard sales trend: %w", err)
 	}
 	orders, err := s.trendSeries(ctx,
-		"SELECT "+s.dateSQL("po.order_date")+", "+moneySQL(s.sqlite, "COALESCE(SUM(po.total_amount), 0)")+
+		"SELECT "+s.dateSQL("po.order_date")+", "+"COALESCE(SUM(po.total_amount), 0)"+
 			" FROM purchase_orders po WHERE po.order_date >= ? AND po.order_date < ? GROUP BY 1 ORDER BY 1",
 		start, end,
 	)
@@ -133,7 +132,7 @@ func (s *dashboardStore) trendSeries(ctx context.Context, query string, start, e
 		if err := rows.Scan(&date, &amountRaw); err != nil {
 			return nil, err
 		}
-		amount, err := moneyFromDB(s.sqlite, amountRaw)
+		amount, err := moneyFromDB(amountRaw)
 		if err != nil {
 			return nil, err
 		}
@@ -147,7 +146,7 @@ func (s *dashboardStore) TopProducts(ctx context.Context, since time.Time, limit
 		`SELECT
 			p.id, p.name, p.sku, b.name, c.name, m.name,
 			COALESCE(SUM(si.delivered_quantity), 0),
-			`+moneySQL(s.sqlite, "COALESCE(SUM(si.subtotal), 0)")+`
+			`+"COALESCE(SUM(si.subtotal), 0)"+`
 		FROM sales s
 		JOIN sale_items si ON si.sale_id = s.id
 		JOIN products p ON p.id = si.product_id
@@ -184,7 +183,7 @@ func (s *dashboardStore) TopProducts(ctx context.Context, since time.Time, limit
 		); err != nil {
 			return nil, err
 		}
-		amount, err := moneyFromDB(s.sqlite, amountRaw)
+		amount, err := moneyFromDB(amountRaw)
 		if err != nil {
 			return nil, fmt.Errorf("dashboard top product amount: %w", err)
 		}
@@ -204,7 +203,7 @@ func (s *dashboardStore) TopProducts(ctx context.Context, since time.Time, limit
 
 func (s *dashboardStore) TopDebtors(ctx context.Context, limit int) ([]domain.TopDebtor, error) {
 	rows, err := s.db.WithContext(ctx).Raw(
-		`SELECT id, name, `+moneySQL(s.sqlite, "debt_amount")+`
+		`SELECT id, name, `+"debt_amount"+`
 		FROM clients
 		WHERE debt_amount > 0
 		ORDER BY clients.debt_amount DESC, clients.id ASC
@@ -226,7 +225,7 @@ func (s *dashboardStore) TopDebtors(ctx context.Context, limit int) ([]domain.To
 		if err := rows.Scan(&clientID, &clientName, &debtRaw); err != nil {
 			return nil, err
 		}
-		debt, err := moneyFromDB(s.sqlite, debtRaw)
+		debt, err := moneyFromDB(debtRaw)
 		if err != nil {
 			return nil, fmt.Errorf("dashboard top debtor amount: %w", err)
 		}
@@ -262,8 +261,5 @@ func (s *dashboardStore) OrderStatusDistribution(ctx context.Context) ([]domain.
 }
 
 func (s *dashboardStore) dateSQL(column string) string {
-	if s.sqlite {
-		return "date(" + column + ", '-5 hours')"
-	}
-	return "((" + column + " AT TIME ZONE 'America/Bogota')::date)::text"
+	return "date(" + column + ", '-5 hours')"
 }

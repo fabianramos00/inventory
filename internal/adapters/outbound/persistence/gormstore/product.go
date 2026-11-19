@@ -14,14 +14,13 @@ import (
 )
 
 type productStore struct {
-	db     *gorm.DB
-	sqlite bool
+	db *gorm.DB
 }
 
 var _ outbound.ProductRepository = (*productStore)(nil)
 
 func NewProductStore(db *gorm.DB) outbound.ProductRepository {
-	return &productStore{db: db, sqlite: db.Dialector.Name() == "sqlite"}
+	return &productStore{db: db}
 }
 
 func (s *productStore) Get(ctx context.Context, id int64) (*domain.ProductDetail, error) {
@@ -39,11 +38,10 @@ func (s *productStore) Get(ctx context.Context, id int64) (*domain.ProductDetail
 func (s *productStore) List(ctx context.Context, filter outbound.ProductFilter) ([]*domain.ProductDetail, bool, error) {
 	search := strings.TrimSpace(filter.Search)
 	filter.Search = search
-	searchInSQL := search != "" && !s.sqlite
-	where, args := s.filterSQL(filter, searchInSQL)
+	where, args := s.filterSQL(filter)
 
 	query := s.selectSQL() + where + " ORDER BY p.id DESC"
-	paginateInSQL := search == "" || searchInSQL
+	paginateInSQL := search == ""
 	if paginateInSQL {
 		query += " LIMIT ? OFFSET ?"
 		args = append(args, filter.Limit+1, filter.Skip)
@@ -85,8 +83,8 @@ func (s *productStore) Create(ctx context.Context, product *domain.Product) (*do
 		product.Name,
 		product.SizeValue,
 		product.MeasurementUnitID,
-		moneyToDB(s.sqlite, product.Price),
-		moneyToDB(s.sqlite, product.Cost),
+		moneyToDB(product.Price),
+		moneyToDB(product.Cost),
 		product.StockQuantity,
 		product.LowStockThreshold,
 		product.BrandID,
@@ -110,8 +108,8 @@ func (s *productStore) Update(ctx context.Context, id int64, product *domain.Pro
 		product.Name,
 		product.SizeValue,
 		product.MeasurementUnitID,
-		moneyToDB(s.sqlite, product.Price),
-		moneyToDB(s.sqlite, product.Cost),
+		moneyToDB(product.Price),
+		moneyToDB(product.Cost),
 		product.StockQuantity,
 		product.LowStockThreshold,
 		product.BrandID,
@@ -146,9 +144,6 @@ func (s *productStore) Delete(ctx context.Context, id int64) (*domain.Product, e
 
 func (s *productStore) Stats(ctx context.Context) (*domain.ProductStats, error) {
 	valueExpression := "COALESCE(SUM(p.stock_quantity * p.price), 0)"
-	if !s.sqlite {
-		valueExpression += "::text"
-	}
 	var (
 		totalProducts int64
 		totalStock    int64
@@ -165,7 +160,7 @@ func (s *productStore) Stats(ctx context.Context) (*domain.ProductStats, error) 
 	if err != nil {
 		return nil, fmt.Errorf("product stats: %w", err)
 	}
-	value, err := moneyFromDB(s.sqlite, valueRaw)
+	value, err := moneyFromDB(valueRaw)
 	if err != nil {
 		return nil, fmt.Errorf("product stats value: %w", err)
 	}
@@ -179,7 +174,7 @@ func (s *productStore) Stats(ctx context.Context) (*domain.ProductStats, error) 
 
 func (s *productStore) selectSQL() string {
 	return `SELECT
-		p.id, p.sku, p.name, p.size_value, p.measurement_unit_id, ` + moneySQL(s.sqlite, "p.price") + `, ` + moneySQL(s.sqlite, "p.cost") + `,
+		p.id, p.sku, p.name, p.size_value, p.measurement_unit_id, p.price, p.cost,
 		p.stock_quantity, p.low_stock_threshold, p.brand_id, p.category_id, p.material_id,
 		c.id, c.name, c.code, c.description,
 		m.id, m.name,
@@ -192,7 +187,7 @@ func (s *productStore) selectSQL() string {
 	LEFT JOIN measurement_units u ON u.id = p.measurement_unit_id`
 }
 
-func (s *productStore) filterSQL(filter outbound.ProductFilter, includeSearch bool) (string, []any) {
+func (s *productStore) filterSQL(filter outbound.ProductFilter) (string, []any) {
 	conditions := make([]string, 0, 5)
 	args := make([]any, 0, 7)
 	if filter.CategoryID != nil {
@@ -214,10 +209,6 @@ func (s *productStore) filterSQL(filter outbound.ProductFilter, includeSearch bo
 		conditions = append(conditions, "p.stock_quantity > 0 AND p.stock_quantity <= p.low_stock_threshold")
 	case "out_of_stock":
 		conditions = append(conditions, "p.stock_quantity = 0")
-	}
-	if includeSearch {
-		conditions = append(conditions, "(strpos(lower(p.name), lower(?)) > 0 OR strpos(lower(p.sku), lower(?)) > 0)")
-		args = append(args, filter.Search, filter.Search)
 	}
 	if len(conditions) == 0 {
 		return "", args
@@ -293,11 +284,11 @@ func (s *productStore) scanDetail(row rowScanner) (*domain.ProductDetail, error)
 	if err != nil {
 		return nil, err
 	}
-	price, err := moneyFromDB(s.sqlite, priceRaw)
+	price, err := moneyFromDB(priceRaw)
 	if err != nil {
 		return nil, fmt.Errorf("decode product price: %w", err)
 	}
-	cost, err := moneyFromDB(s.sqlite, costRaw)
+	cost, err := moneyFromDB(costRaw)
 	if err != nil {
 		return nil, fmt.Errorf("decode product cost: %w", err)
 	}

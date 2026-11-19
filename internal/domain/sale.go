@@ -19,7 +19,7 @@ const (
 	PaymentMethodCredit = "credit"
 	PaymentMethodDebit  = "debit"
 
-	// MaxMoneyAmount is the numeric(12,2) ceiling, shared by request validation.
+	// MaxMoneyAmount is the money ceiling, shared by request validation.
 	MaxMoneyAmount = "9999999999.99"
 )
 

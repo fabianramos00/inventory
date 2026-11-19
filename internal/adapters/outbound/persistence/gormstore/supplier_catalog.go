@@ -14,14 +14,13 @@ import (
 )
 
 type supplierCatalogStore struct {
-	db     *gorm.DB
-	sqlite bool
+	db *gorm.DB
 }
 
 var _ outbound.SupplierCatalogRepository = (*supplierCatalogStore)(nil)
 
 func NewSupplierCatalogStore(db *gorm.DB) outbound.SupplierCatalogRepository {
-	return &supplierCatalogStore{db: db, sqlite: db.Dialector.Name() == "sqlite"}
+	return &supplierCatalogStore{db: db}
 }
 
 func (s *supplierCatalogStore) Get(ctx context.Context, id int64) (*domain.SupplierCatalog, error) {
@@ -98,7 +97,7 @@ func (s *supplierCatalogStore) Upsert(ctx context.Context, catalog *domain.Suppl
 			catalog.ProductID,
 			catalog.ProviderID,
 			nonEmptyString(catalog.SupplierSKU),
-			moneyToDB(s.sqlite, catalog.LastQuotedCost),
+			moneyToDB(catalog.LastQuotedCost),
 			catalog.LeadTime,
 		).Scan(&newID).Error
 		if err != nil {
@@ -120,7 +119,7 @@ func (s *supplierCatalogStore) Upsert(ctx context.Context, catalog *domain.Suppl
 			supplier_sku = ?, last_quoted_cost = ?, lead_time = ?
 		 WHERE id = ?`,
 		sku,
-		moneyToDB(s.sqlite, catalog.LastQuotedCost),
+		moneyToDB(catalog.LastQuotedCost),
 		catalog.LeadTime,
 		id,
 	)
@@ -140,10 +139,10 @@ func nonEmptyString(value *string) *string {
 
 func (s *supplierCatalogStore) selectSQL() string {
 	return `SELECT
-		sc.id, sc.product_id, sc.provider_id, sc.supplier_sku, ` + moneySQL(s.sqlite, "sc.last_quoted_cost") + `, sc.lead_time,
+		sc.id, sc.product_id, sc.provider_id, sc.supplier_sku, sc.last_quoted_cost, sc.lead_time,
 		pv.id, pv.name, pv.contact_info, pv.email, pv.phone, pv.created_by_id,
 		p.id, p.sku, p.name, p.size_value, p.measurement_unit_id,
-		` + moneySQL(s.sqlite, "p.price") + `, ` + moneySQL(s.sqlite, "p.cost") + `,
+		p.price, p.cost,
 		p.stock_quantity, p.low_stock_threshold, p.brand_id, p.category_id, p.material_id
 	FROM supplier_catalogs sc
 	LEFT JOIN providers pv ON pv.id = sc.provider_id
@@ -186,7 +185,7 @@ func (s *supplierCatalogStore) scanCatalog(row rowScanner) (*domain.SupplierCata
 		return nil, err
 	}
 
-	cost, err := moneyFromDB(s.sqlite, costRaw)
+	cost, err := moneyFromDB(costRaw)
 	if err != nil {
 		return nil, fmt.Errorf("decode last quoted cost: %w", err)
 	}
@@ -209,11 +208,11 @@ func (s *supplierCatalogStore) scanCatalog(row rowScanner) (*domain.SupplierCata
 		}
 	}
 	if productJoin.Valid {
-		price, err := moneyFromDB(s.sqlite, priceRaw)
+		price, err := moneyFromDB(priceRaw)
 		if err != nil {
 			return nil, fmt.Errorf("decode product price: %w", err)
 		}
-		cost, err := moneyFromDB(s.sqlite, productCost)
+		cost, err := moneyFromDB(productCost)
 		if err != nil {
 			return nil, fmt.Errorf("decode product cost: %w", err)
 		}

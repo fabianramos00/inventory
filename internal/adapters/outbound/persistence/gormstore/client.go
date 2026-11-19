@@ -47,12 +47,11 @@ func clientTimestamp(value *time.Time) *Timestamp {
 	return &converted
 }
 
-func clientSelectSQL(sqlite bool) string {
-	return `SELECT id, created_at, updated_at, name, identity_card, email, phone, ` +
-		moneySQL(sqlite, "debt_amount") + ` FROM clients`
+func clientSelectSQL() string {
+	return `SELECT id, created_at, updated_at, name, identity_card, email, phone, debt_amount FROM clients`
 }
 
-func scanClient(row rowScanner, sqlite bool) (*domain.Client, error) {
+func scanClient(row rowScanner) (*domain.Client, error) {
 	var (
 		id           int64
 		createdAt    Timestamp
@@ -67,7 +66,7 @@ func scanClient(row rowScanner, sqlite bool) (*domain.Client, error) {
 	if err != nil {
 		return nil, err
 	}
-	debt, err := moneyFromDB(sqlite, debtRaw)
+	debt, err := moneyFromDB(debtRaw)
 	if err != nil {
 		return nil, fmt.Errorf("decode client debt: %w", err)
 	}
@@ -84,19 +83,18 @@ func scanClient(row rowScanner, sqlite bool) (*domain.Client, error) {
 }
 
 type clientStore struct {
-	db     *gorm.DB
-	sqlite bool
+	db *gorm.DB
 }
 
 var _ outbound.ClientRepository = (*clientStore)(nil)
 
 func NewClientStore(db *gorm.DB) outbound.ClientRepository {
-	return &clientStore{db: db, sqlite: db.Dialector.Name() == "sqlite"}
+	return &clientStore{db: db}
 }
 
 func (s *clientStore) Get(ctx context.Context, id int64) (*domain.Client, error) {
-	row := s.db.WithContext(ctx).Raw(clientSelectSQL(s.sqlite)+" WHERE id = ?", id).Row()
-	client, err := scanClient(row, s.sqlite)
+	row := s.db.WithContext(ctx).Raw(clientSelectSQL()+" WHERE id = ?", id).Row()
+	client, err := scanClient(row)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, domain.ErrNotFound
 	}
@@ -109,13 +107,13 @@ func (s *clientStore) Get(ctx context.Context, id int64) (*domain.Client, error)
 func (s *clientStore) List(ctx context.Context, skip, limit int, search string) ([]*domain.Client, bool, error) {
 	search = strings.TrimSpace(search)
 
-	if search != "" && s.sqlite {
+	if search != "" {
 		// ponytail: SQLite search scans the whole table so Go can case-fold Unicode; add FTS5 when the client table makes it measurable.
-		rows, err := s.db.WithContext(ctx).Raw(clientSelectSQL(true) + " ORDER BY id DESC").Rows()
+		rows, err := s.db.WithContext(ctx).Raw(clientSelectSQL() + " ORDER BY id DESC").Rows()
 		if err != nil {
 			return nil, false, storeError(s.db, "list clients", err)
 		}
-		items, scanErr := scanClients(rows, true)
+		items, scanErr := scanClients(rows)
 		if scanErr != nil {
 			return nil, false, storeError(s.db, "list clients", scanErr)
 		}
@@ -138,23 +136,12 @@ func (s *clientStore) List(ctx context.Context, skip, limit int, search string) 
 		return matched, hasNext, nil
 	}
 
-	query := clientSelectSQL(s.sqlite)
-	args := make([]any, 0, 6)
-	if search != "" {
-		query += ` WHERE strpos(lower(name), lower(?)) > 0
-			OR strpos(lower(COALESCE(identity_card, '')), lower(?)) > 0
-			OR strpos(lower(COALESCE(email, '')), lower(?)) > 0
-			OR strpos(lower(COALESCE(phone, '')), lower(?)) > 0`
-		args = append(args, search, search, search, search)
-	}
-	query += " ORDER BY id DESC LIMIT ? OFFSET ?"
-	args = append(args, limit+1, skip)
-
-	rows, err := s.db.WithContext(ctx).Raw(query, args...).Rows()
+	query := clientSelectSQL() + " ORDER BY id DESC LIMIT ? OFFSET ?"
+	rows, err := s.db.WithContext(ctx).Raw(query, limit+1, skip).Rows()
 	if err != nil {
 		return nil, false, storeError(s.db, "list clients", err)
 	}
-	items, err := scanClients(rows, s.sqlite)
+	items, err := scanClients(rows)
 	if err != nil {
 		return nil, false, storeError(s.db, "list clients", err)
 	}
@@ -165,11 +152,11 @@ func (s *clientStore) List(ctx context.Context, skip, limit int, search string) 
 	return items, hasNext, nil
 }
 
-func scanClients(rows *sql.Rows, sqlite bool) ([]*domain.Client, error) {
+func scanClients(rows *sql.Rows) ([]*domain.Client, error) {
 	defer rows.Close()
 	items := make([]*domain.Client, 0)
 	for rows.Next() {
-		client, err := scanClient(rows, sqlite)
+		client, err := scanClient(rows)
 		if err != nil {
 			return nil, err
 		}

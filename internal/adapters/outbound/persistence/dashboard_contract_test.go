@@ -11,18 +11,7 @@ import (
 )
 
 func TestDashboardRepositoryContract(t *testing.T) {
-	backends := []struct {
-		name  string
-		setup func(*testing.T) *repositories
-	}{
-		{"sqlite", openSQLiteRepositories},
-		{"postgres", openPostgresRepositories},
-	}
-	for _, backend := range backends {
-		t.Run(backend.name, func(t *testing.T) {
-			testDashboard(t, backend.setup(t))
-		})
-	}
+	testDashboard(t, openSQLiteRepositories(t))
 }
 
 func testDashboard(t *testing.T, repos *repositories) {
@@ -305,7 +294,7 @@ func testDashboard(t *testing.T, repos *repositories) {
 		}
 
 		// Clients are created before any sale exists, so id order is stable on
-		// both backends and the debt sums are derived exactly like the sale
+		// and the debt sums are derived exactly like the sale
 		// service does: recompute the cached column after the sales.
 		debtSale(high.ID, "200.00", "0.00")
 		debtSale(tieA.ID, "75.00", "0.00")

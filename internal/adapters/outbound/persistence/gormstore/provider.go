@@ -72,7 +72,7 @@ func (s *providerStore) List(ctx context.Context, skip, limit int, search string
 	search = strings.TrimSpace(search)
 	var records []providerModel
 
-	if search != "" && s.db.Dialector.Name() == "sqlite" {
+	if search != "" {
 		// ponytail: SQLite search scans the whole table so Go can case-fold Unicode; add FTS5 when the provider table makes it measurable.
 		if err := s.db.WithContext(ctx).Order("id DESC").Find(&records).Error; err != nil {
 			return nil, false, storeError(s.db, "list providers", err)
@@ -85,14 +85,6 @@ func (s *providerStore) List(ctx context.Context, skip, limit int, search string
 	}
 
 	query := s.db.WithContext(ctx).Model(new(providerModel))
-	if search != "" {
-		query = query.Where(
-			`strpos(lower(name), lower(?)) > 0
-			OR strpos(lower(COALESCE(email, '')), lower(?)) > 0
-			OR strpos(lower(COALESCE(phone, '')), lower(?)) > 0`,
-			search, search, search,
-		)
-	}
 	if err := query.Order("id DESC").Offset(skip).Limit(limit + 1).Find(&records).Error; err != nil {
 		return nil, false, storeError(s.db, "list providers", err)
 	}

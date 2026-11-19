@@ -12,13 +12,8 @@ import (
 // These cases close gaps left by the phase tests: inclusive date bounds,
 // reject-uppercase enums, item pagination, supplier-SKU edits, null update
 // semantics, missing-order 404s, and item mutations on a received order.
-func TestPurchaseOrderQAEdgeCasesBothBackends(t *testing.T) {
-	t.Run("sqlite", func(t *testing.T) {
-		runPurchaseOrderQA(t, newPOSQLiteBackend(t))
-	})
-	t.Run("postgres", func(t *testing.T) {
-		runPurchaseOrderQA(t, newPOPostgresBackend(t))
-	})
+func TestPurchaseOrderQAEdgeCases(t *testing.T) {
+	runPurchaseOrderQA(t, newPOSQLiteBackend(t))
 }
 
 func runPurchaseOrderQA(t *testing.T, backend *poBackend) {

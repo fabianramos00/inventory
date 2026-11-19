@@ -64,10 +64,7 @@ func testSupplierCatalogs(t *testing.T, repos *repositories) {
 
 	insertCatalog := func(providerID, productID int64, sku, cost string, leadTime *int64) int64 {
 		t.Helper()
-		money := any(cost)
-		if repos.gorm.Dialector.Name() == "sqlite" {
-			money = decimal.RequireFromString(cost).Shift(2).IntPart()
-		}
+		money := decimal.RequireFromString(cost).Shift(2).IntPart()
 		var id int64
 		if err := repos.gorm.Raw(
 			"INSERT INTO supplier_catalogs (provider_id, product_id, supplier_sku, last_quoted_cost, lead_time) VALUES (?, ?, ?, ?, ?) RETURNING id",
@@ -185,13 +182,11 @@ func testSupplierCatalogs(t *testing.T, repos *repositories) {
 		}
 	})
 
-	if repos.gorm.Dialector.Name() == "sqlite" {
-		var cents int64
-		if err := repos.gorm.Raw("SELECT last_quoted_cost FROM supplier_catalogs WHERE id = ?", firstID).Row().Scan(&cents); err != nil {
-			t.Fatal(err)
-		}
-		if cents != 1234 {
-			t.Fatalf("stored last_quoted_cost = %d cents, want 1234", cents)
-		}
+	var cents int64
+	if err := repos.gorm.Raw("SELECT last_quoted_cost FROM supplier_catalogs WHERE id = ?", firstID).Row().Scan(&cents); err != nil {
+		t.Fatal(err)
+	}
+	if cents != 1234 {
+		t.Fatalf("stored last_quoted_cost = %d cents, want 1234", cents)
 	}
 }

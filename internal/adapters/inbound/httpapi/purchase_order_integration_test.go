@@ -65,13 +65,8 @@ type poCatalog struct {
 	LeadTime       *int64      `json:"lead_time"`
 }
 
-func TestPurchaseOrderEndpointsAgainstBothBackends(t *testing.T) {
-	t.Run("sqlite", func(t *testing.T) {
-		runPurchaseOrderBackendSuite(t, newPOSQLiteBackend(t))
-	})
-	t.Run("postgres", func(t *testing.T) {
-		runPurchaseOrderBackendSuite(t, newPOPostgresBackend(t))
-	})
+func TestPurchaseOrderEndpoints(t *testing.T) {
+	runPurchaseOrderBackendSuite(t, newPOSQLiteBackend(t))
 }
 
 func runPurchaseOrderBackendSuite(t *testing.T, backend *poBackend) {
@@ -337,18 +332,13 @@ func runPurchaseOrderBackendSuite(t *testing.T, backend *poBackend) {
 
 func newPOSQLiteBackend(t *testing.T) *poBackend {
 	t.Helper()
-	gormDB, conn := openTestDB(t, "sqlite")
-	return newPOBackend(t, "sqlite", gormDB, conn)
+	gormDB, conn := openTestDB(t)
+	return newPOBackend(t, gormDB, conn)
 }
 
-func newPOPostgresBackend(t *testing.T) *poBackend {
+func newPOBackend(t *testing.T, gormDB *gorm.DB, conn *sql.DB) *poBackend {
 	t.Helper()
-	gormDB, conn := openTestDB(t, "postgres")
-	return newPOBackend(t, "postgres", gormDB, conn)
-}
-
-func newPOBackend(t *testing.T, name string, gormDB *gorm.DB, conn *sql.DB) *poBackend {
-	t.Helper()
+	const name = "sqlite"
 	ctx := context.Background()
 	b := &poBackend{name: name, gorm: gormDB}
 

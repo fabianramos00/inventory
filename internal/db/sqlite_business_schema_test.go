@@ -4,14 +4,10 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
-	"os"
 	"path/filepath"
 	"reflect"
-	"sort"
 	"strings"
 	"testing"
-
-	"inventory-desktop/tests/testdb"
 )
 
 const schemaTestTimestamp = "2026-01-02T03:04:05.123456789Z"
@@ -341,51 +337,6 @@ func TestSQLiteBusinessSchemaIndexes(t *testing.T) {
 	}
 }
 
-func TestSQLitePostgresSchemaParity(t *testing.T) {
-	dsn := os.Getenv("INVENTORY_TEST_DATABASE_URL")
-	if dsn == "" {
-		t.Skip("set INVENTORY_TEST_DATABASE_URL to compare SQLite and PostgreSQL schemas")
-	}
-
-	ctx := context.Background()
-	sqliteConn := openMigratedSQLite(t)
-	sqliteTables := sqliteTableNames(t, sqliteConn)
-	if !reflect.DeepEqual(sqliteTables, publicTableNames) {
-		t.Fatalf("sqlite tables = %v, want %v", sqliteTables, publicTableNames)
-	}
-
-	release, err := testdb.Lock(ctx, dsn)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(release)
-
-	_, pgConn, err := OpenPostgresGORM(dsn)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { pgConn.Close() })
-	if err := pgConn.PingContext(ctx); err != nil {
-		t.Fatal(err)
-	}
-	if err := MigratePostgres(ctx, pgConn); err != nil {
-		t.Fatal(err)
-	}
-
-	pgTables := postgresTableNames(t, ctx, pgConn)
-	if !reflect.DeepEqual(pgTables, sqliteTables) {
-		t.Fatalf("table names differ\nsqlite:   %v\npostgres: %v", sqliteTables, pgTables)
-	}
-
-	for _, table := range sqliteTables {
-		sqliteCols := sorted(sqliteTableColumns(t, sqliteConn, table))
-		pgCols := sorted(postgresTableColumns(t, ctx, pgConn, table))
-		if !reflect.DeepEqual(sqliteCols, pgCols) {
-			t.Fatalf("%s columns differ\nsqlite:   %v\npostgres: %v", table, sqliteCols, pgCols)
-		}
-	}
-}
-
 type seedIDs struct {
 	userID    int64
 	productID int64
@@ -673,65 +624,4 @@ func countRows(t *testing.T, conn *sql.DB, query string, args ...any) int {
 		t.Fatal(err)
 	}
 	return count
-}
-
-func postgresTableNames(t *testing.T, ctx context.Context, conn *sql.DB) []string {
-	t.Helper()
-	rows, err := conn.QueryContext(ctx,
-		`SELECT table_name FROM information_schema.tables
-		 WHERE table_schema = 'public'
-		   AND table_type = 'BASE TABLE'
-		   AND table_name <> 'goose_db_version'
-		 ORDER BY table_name`,
-	)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer rows.Close()
-
-	var names []string
-	for rows.Next() {
-		var name string
-		if err := rows.Scan(&name); err != nil {
-			t.Fatal(err)
-		}
-		names = append(names, name)
-	}
-	if err := rows.Err(); err != nil {
-		t.Fatal(err)
-	}
-	return names
-}
-
-func postgresTableColumns(t *testing.T, ctx context.Context, conn *sql.DB, table string) []string {
-	t.Helper()
-	rows, err := conn.QueryContext(ctx,
-		`SELECT column_name FROM information_schema.columns
-		 WHERE table_schema = 'public' AND table_name = $1
-		 ORDER BY ordinal_position`,
-		table,
-	)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer rows.Close()
-
-	var columns []string
-	for rows.Next() {
-		var name string
-		if err := rows.Scan(&name); err != nil {
-			t.Fatal(err)
-		}
-		columns = append(columns, name)
-	}
-	if err := rows.Err(); err != nil {
-		t.Fatal(err)
-	}
-	return columns
-}
-
-func sorted(values []string) []string {
-	out := append([]string(nil), values...)
-	sort.Strings(out)
-	return out
 }

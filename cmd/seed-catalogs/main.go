@@ -213,7 +213,7 @@ func run() error {
 		return fmt.Errorf("database startup failed: %w", err)
 	}
 	defer stores.Closer()
-	bootstrap.AnnounceSeedTarget(os.Stdout, cfg, stores.Backend)
+	bootstrap.AnnounceSeedTarget(os.Stdout, cfg)
 
 	steps := []struct {
 		label string

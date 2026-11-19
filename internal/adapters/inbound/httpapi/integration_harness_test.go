@@ -8,61 +8,24 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"path/filepath"
 	"testing"
 
 	"gorm.io/gorm"
 
 	"inventory-desktop/internal/db"
-	"inventory-desktop/tests/testdb"
 )
 
-// openTestDB opens a freshly migrated database for the HTTP integration suites.
-// PostgreSQL is skipped when INVENTORY_TEST_DATABASE_URL is unset and is
-// serialized through the shared test lock.
-func openTestDB(t *testing.T, mode string) (*gorm.DB, *sql.DB) {
+// openTestDB opens a freshly migrated SQLite database for the HTTP integration
+// suites.
+func openTestDB(t *testing.T) (*gorm.DB, *sql.DB) {
 	t.Helper()
-	ctx := context.Background()
-
-	if mode == "sqlite" {
-		gormDB, conn, err := db.OpenSQLiteGORM(filepath.Join(t.TempDir(), "inventory.sqlite"))
-		if err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() { _ = conn.Close() })
-		if err := db.MigrateSQLite(ctx, conn); err != nil {
-			t.Fatal(err)
-		}
-		return gormDB, conn
-	}
-
-	dsn := os.Getenv("INVENTORY_TEST_DATABASE_URL")
-	if dsn == "" {
-		t.Skip("set INVENTORY_TEST_DATABASE_URL to run the postgres integration suites")
-	}
-	release, err := testdb.Lock(ctx, dsn)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(release)
-
-	gormDB, conn, err := db.OpenPostgresGORM(dsn)
+	gormDB, conn, err := db.OpenSQLiteGORM(filepath.Join(t.TempDir(), "inventory.sqlite"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = conn.Close() })
-	if err := conn.PingContext(ctx); err != nil {
-		t.Fatal(err)
-	}
-	if err := db.MigratePostgres(ctx, conn); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := conn.ExecContext(ctx, `TRUNCATE
-		refresh_tokens, users, categories, materials, brands, measurement_units,
-		products, price_history, clients, providers, supplier_catalogs,
-		purchase_orders, order_items, sales, sale_items
-		RESTART IDENTITY CASCADE`); err != nil {
+	if err := db.MigrateSQLite(context.Background(), conn); err != nil {
 		t.Fatal(err)
 	}
 	return gormDB, conn

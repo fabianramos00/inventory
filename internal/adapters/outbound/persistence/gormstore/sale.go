@@ -16,14 +16,13 @@ import (
 )
 
 type saleStore struct {
-	db     *gorm.DB
-	sqlite bool
+	db *gorm.DB
 }
 
 var _ outbound.SaleRepository = (*saleStore)(nil)
 
 func NewSaleStore(db *gorm.DB) outbound.SaleRepository {
-	return &saleStore{db: db, sqlite: db.Dialector.Name() == "sqlite"}
+	return &saleStore{db: db}
 }
 
 func (s *saleStore) Get(ctx context.Context, id int64) (*domain.Sale, error) {
@@ -42,16 +41,10 @@ func (s *saleStore) Get(ctx context.Context, id int64) (*domain.Sale, error) {
 }
 
 func (s *saleStore) Lock(ctx context.Context, id int64) (*domain.Sale, error) {
-	if s.sqlite {
-		if err := s.db.WithContext(ctx).Exec("UPDATE sales SET id = id WHERE id = ?", id).Error; err != nil {
-			return nil, fmt.Errorf("lock sale: %w", err)
-		}
+	if err := s.db.WithContext(ctx).Exec("UPDATE sales SET id = id WHERE id = ?", id).Error; err != nil {
+		return nil, fmt.Errorf("lock sale: %w", err)
 	}
-	query := s.selectSQL() + " WHERE s.id = ?"
-	if !s.sqlite {
-		query += " FOR UPDATE"
-	}
-	row := s.db.WithContext(ctx).Raw(query, id).Row()
+	row := s.db.WithContext(ctx).Raw(s.selectSQL()+" WHERE s.id = ?", id).Row()
 	sale, err := s.scanSale(row)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, domain.ErrNotFound
@@ -100,18 +93,18 @@ func (s *saleStore) Stats(ctx context.Context) (*domain.SaleStats, error) {
 		`SELECT
 			COALESCE(SUM(CASE WHEN payment_status <> 'PAID' THEN 1 ELSE 0 END), 0),
 			COALESCE(SUM(CASE WHEN delivery_status <> 'DELIVERED' THEN 1 ELSE 0 END), 0),
-			`+moneySQL(s.sqlite, "COALESCE(SUM(total_amount), 0)")+`,
-			`+moneySQL(s.sqlite, "COALESCE(SUM(amount_paid), 0)")+`
+			`+"COALESCE(SUM(total_amount), 0)"+`,
+			`+"COALESCE(SUM(amount_paid), 0)"+`
 		FROM sales`,
 	).Row().Scan(&unpaid, &undelivered, &totalRaw, &amountPaidRaw)
 	if err != nil {
 		return nil, fmt.Errorf("sale stats: %w", err)
 	}
-	total, err := moneyFromDB(s.sqlite, totalRaw)
+	total, err := moneyFromDB(totalRaw)
 	if err != nil {
 		return nil, fmt.Errorf("sale stats total: %w", err)
 	}
-	paid, err := moneyFromDB(s.sqlite, amountPaidRaw)
+	paid, err := moneyFromDB(amountPaidRaw)
 	if err != nil {
 		return nil, fmt.Errorf("sale stats paid: %w", err)
 	}
@@ -132,8 +125,8 @@ func (s *saleStore) Create(ctx context.Context, sale *domain.Sale, items []*doma
 		 RETURNING id`,
 		Timestamp(sale.CreatedAt),
 		nil,
-		moneyToDB(s.sqlite, sale.TotalAmount),
-		moneyToDB(s.sqlite, sale.AmountPaid),
+		moneyToDB(sale.TotalAmount),
+		moneyToDB(sale.AmountPaid),
 		dbPaymentStatus(sale.PaymentStatus),
 		dbDeliveryStatus(sale.DeliveryStatus),
 		sale.ClientID,
@@ -159,8 +152,8 @@ func (s *saleStore) Update(ctx context.Context, id int64, sale *domain.Sale) err
 			delivery_status = ?, client_id = ?
 		 WHERE id = ?`,
 		nullableTimestampValue(sale.UpdatedAt),
-		moneyToDB(s.sqlite, sale.TotalAmount),
-		moneyToDB(s.sqlite, sale.AmountPaid),
+		moneyToDB(sale.TotalAmount),
+		moneyToDB(sale.AmountPaid),
 		dbPaymentStatus(sale.PaymentStatus),
 		dbDeliveryStatus(sale.DeliveryStatus),
 		sale.ClientID,
@@ -232,7 +225,7 @@ func (s *saleStore) CreatePayment(ctx context.Context, payment *domain.SalePayme
 		 VALUES (?, ?, ?, ?, ?)
 		 RETURNING id`,
 		payment.SaleID,
-		moneyToDB(s.sqlite, payment.Amount),
+		moneyToDB(payment.Amount),
 		dbPaymentMethod(payment.PaymentMethod),
 		Timestamp(payment.CreatedAt),
 		nullableInt64Value(payment.CreatedByID),
@@ -260,13 +253,13 @@ func (s *saleStore) DeletePayment(ctx context.Context, saleID, paymentID int64) 
 func (s *saleStore) SumPayments(ctx context.Context, saleID int64) (decimal.Decimal, error) {
 	var raw any
 	err := s.db.WithContext(ctx).Raw(
-		"SELECT "+moneySQL(s.sqlite, "COALESCE(SUM(p.amount), 0)")+" FROM sale_payments p WHERE p.sale_id = ?",
+		"SELECT "+"COALESCE(SUM(p.amount), 0)"+" FROM sale_payments p WHERE p.sale_id = ?",
 		saleID,
 	).Row().Scan(&raw)
 	if err != nil {
 		return decimal.Zero, fmt.Errorf("sum sale payments: %w", err)
 	}
-	paid, err := moneyFromDB(s.sqlite, raw)
+	paid, err := moneyFromDB(raw)
 	if err != nil {
 		return decimal.Zero, fmt.Errorf("decode sale payments total: %w", err)
 	}
@@ -341,8 +334,8 @@ func (s *saleStore) CreateItem(ctx context.Context, item *domain.SaleItem) (*dom
 		item.ProductID,
 		item.Quantity,
 		item.DeliveredQuantity,
-		moneyToDB(s.sqlite, item.UnitPrice),
-		moneyToDB(s.sqlite, item.Subtotal),
+		moneyToDB(item.UnitPrice),
+		moneyToDB(item.Subtotal),
 	).Scan(&id).Error
 	if err != nil {
 		return nil, storeError(s.db, "create sale item", err)
@@ -358,8 +351,8 @@ func (s *saleStore) UpdateItem(ctx context.Context, item *domain.SaleItem) error
 		 WHERE id = ? AND sale_id = ?`,
 		item.Quantity,
 		item.DeliveredQuantity,
-		moneyToDB(s.sqlite, item.UnitPrice),
-		moneyToDB(s.sqlite, item.Subtotal),
+		moneyToDB(item.UnitPrice),
+		moneyToDB(item.Subtotal),
 		item.ID,
 		item.SaleID,
 	)
@@ -392,34 +385,27 @@ func (s *saleStore) DeleteItems(ctx context.Context, saleID int64) error {
 
 func (s *saleStore) selectSQL() string {
 	return `SELECT
-		s.id, s.created_at, s.updated_at, ` + moneySQL(s.sqlite, "s.total_amount") + `, ` + moneySQL(s.sqlite, "s.amount_paid") + `,
+		s.id, s.created_at, s.updated_at, s.total_amount, s.amount_paid,
 		s.payment_status, s.delivery_status, s.client_id, s.created_by_id
 	FROM sales s`
 }
 
 func (s *saleStore) paymentsSQL() string {
 	return `SELECT
-		p.id, p.sale_id, ` + moneySQL(s.sqlite, "p.amount") + `, p.payment_method, p.created_at, p.created_by_id
+		p.id, p.sale_id, p.amount, p.payment_method, p.created_at, p.created_by_id
 	FROM sale_payments p`
 }
 
 func (s *saleStore) itemsSQL() string {
 	return `SELECT
 		si.id, si.sale_id, si.product_id, si.quantity, si.delivered_quantity,
-		` + moneySQL(s.sqlite, "si.unit_price") + `, ` + moneySQL(s.sqlite, "si.subtotal") + `,
+		si.unit_price, si.subtotal,
 		p.name, p.sku, b.name, m.name, c.name
 	FROM sale_items si
 	JOIN products p ON p.id = si.product_id
 	LEFT JOIN brands b ON b.id = p.brand_id
 	LEFT JOIN materials m ON m.id = p.material_id
 	LEFT JOIN categories c ON c.id = p.category_id`
-}
-
-func (s *saleStore) moneySQL(column string) string {
-	if s.sqlite {
-		return column
-	}
-	return column + "::text"
 }
 
 func (s *saleStore) filterSQL(filter outbound.SaleFilter) (string, []any) {
@@ -494,11 +480,11 @@ func (s *saleStore) scanSale(row rowScanner) (*domain.Sale, error) {
 	if err != nil {
 		return nil, err
 	}
-	total, err := moneyFromDB(s.sqlite, totalRaw)
+	total, err := moneyFromDB(totalRaw)
 	if err != nil {
 		return nil, fmt.Errorf("decode sale total: %w", err)
 	}
-	paid, err := moneyFromDB(s.sqlite, paidRaw)
+	paid, err := moneyFromDB(paidRaw)
 	if err != nil {
 		return nil, fmt.Errorf("decode sale amount paid: %w", err)
 	}
@@ -549,7 +535,7 @@ func (s *saleStore) scanPayment(row rowScanner) (*domain.SalePayment, error) {
 	if err != nil {
 		return nil, err
 	}
-	amount, err := moneyFromDB(s.sqlite, amountRaw)
+	amount, err := moneyFromDB(amountRaw)
 	if err != nil {
 		return nil, fmt.Errorf("decode sale payment amount: %w", err)
 	}
@@ -599,11 +585,11 @@ func (s *saleStore) scanItem(row rowScanner) (*domain.SaleItem, error) {
 	if err != nil {
 		return nil, err
 	}
-	unitPrice, err := moneyFromDB(s.sqlite, unitPriceRaw)
+	unitPrice, err := moneyFromDB(unitPriceRaw)
 	if err != nil {
 		return nil, fmt.Errorf("decode sale item unit price: %w", err)
 	}
-	subtotal, err := moneyFromDB(s.sqlite, subtotalRaw)
+	subtotal, err := moneyFromDB(subtotalRaw)
 	if err != nil {
 		return nil, fmt.Errorf("decode sale item subtotal: %w", err)
 	}
@@ -665,12 +651,12 @@ func (s *saleStore) attachRelations(ctx context.Context, sales []*domain.Sale) e
 			args[i] = id
 		}
 		rows, err := s.db.WithContext(ctx).Raw(
-			clientSelectSQL(s.sqlite)+" WHERE id IN ("+placeholders+")", args...,
+			clientSelectSQL()+" WHERE id IN ("+placeholders+")", args...,
 		).Rows()
 		if err != nil {
 			return fmt.Errorf("load sale clients: %w", err)
 		}
-		records, err := scanClients(rows, s.sqlite)
+		records, err := scanClients(rows)
 		if err != nil {
 			return fmt.Errorf("load sale clients: %w", err)
 		}

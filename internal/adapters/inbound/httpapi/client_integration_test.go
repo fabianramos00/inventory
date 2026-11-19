@@ -25,7 +25,7 @@ import (
 )
 
 // HTTP-level client verification: real router, service, and GORM repository
-// against both SQLite and PostgreSQL.
+// against SQLite.
 
 type ciBackend struct {
 	name         string
@@ -60,13 +60,8 @@ type ciError struct {
 	Code   string `json:"code"`
 }
 
-func TestClientEndpointsAgainstBothBackends(t *testing.T) {
-	t.Run("sqlite", func(t *testing.T) {
-		runClientBackendSuite(t, newCiSQLiteBackend(t))
-	})
-	t.Run("postgres", func(t *testing.T) {
-		runClientBackendSuite(t, newCiPostgresBackend(t))
-	})
+func TestClientEndpoints(t *testing.T) {
+	runClientBackendSuite(t, newCiSQLiteBackend(t))
 }
 
 func runClientBackendSuite(t *testing.T, b *ciBackend) {
@@ -84,18 +79,13 @@ func runClientBackendSuite(t *testing.T, b *ciBackend) {
 
 func newCiSQLiteBackend(t *testing.T) *ciBackend {
 	t.Helper()
-	gormDB, conn := openTestDB(t, "sqlite")
-	return newCiBackend(t, "sqlite", gormDB, conn)
+	gormDB, conn := openTestDB(t)
+	return newCiBackend(t, gormDB, conn)
 }
 
-func newCiPostgresBackend(t *testing.T) *ciBackend {
+func newCiBackend(t *testing.T, gormDB *gorm.DB, conn *sql.DB) *ciBackend {
 	t.Helper()
-	gormDB, conn := openTestDB(t, "postgres")
-	return newCiBackend(t, "postgres", gormDB, conn)
-}
-
-func newCiBackend(t *testing.T, name string, gormDB *gorm.DB, conn *sql.DB) *ciBackend {
-	t.Helper()
+	const name = "sqlite"
 	ctx := context.Background()
 	users := gormstore.NewUserStore(gormDB)
 	tokens := gormstore.NewRefreshTokenStore(gormDB)
@@ -280,7 +270,7 @@ func testCiEdgeCases(t *testing.T, b *ciBackend) {
 	t.Helper()
 
 	// FastAPI treats 0/negative ids as missing rows; the Go contract documents
-	// 422 for non-positive ids on both backends.
+	// 422 for non-positive ids.
 	for _, id := range []string{"0", "-1", "99999999999999999999"} {
 		for _, method := range []string{http.MethodGet, http.MethodPut, http.MethodDelete} {
 			t.Run("invalid id "+method+" "+id, func(t *testing.T) {
@@ -552,10 +542,7 @@ func testCiForeignKeyDelete(t *testing.T, b *ciBackend) {
 	t.Helper()
 	client := b.createClient(t, map[string]any{"name": "CI Referenced", "identity_card": "CI-REF-1"})
 
-	money := any("0.00")
-	if b.name == "sqlite" {
-		money = int64(0)
-	}
+	money := int64(0)
 	var saleID int64
 	if err := b.gorm.Raw(
 		"INSERT INTO sales (created_at, total_amount, amount_paid, client_id) VALUES (?, ?, ?, ?) RETURNING id",

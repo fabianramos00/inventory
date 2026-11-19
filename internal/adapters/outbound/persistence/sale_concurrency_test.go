@@ -3,7 +3,7 @@ package persistence_test
 import (
 	"context"
 	"errors"
-	"os"
+	"path/filepath"
 	"sync"
 	"testing"
 
@@ -14,45 +14,16 @@ import (
 	"inventory-desktop/internal/db"
 	"inventory-desktop/internal/domain"
 	"inventory-desktop/internal/ports/inbound"
-	"inventory-desktop/tests/testdb"
 )
 
-const truncateSaleConcurrencyTables = `TRUNCATE
-	refresh_tokens, users, categories, materials, brands, measurement_units,
-	products, price_history, clients, providers, supplier_catalogs,
-	purchase_orders, order_items, sales, sale_items
-	RESTART IDENTITY CASCADE`
-
-func TestPostgresSalesCannotOversell(t *testing.T) {
-	dsn := os.Getenv("INVENTORY_TEST_DATABASE_URL")
-	if dsn == "" {
-		t.Skip("set INVENTORY_TEST_DATABASE_URL to run the sale concurrency test")
-	}
-
+func TestSalesCannotOversell(t *testing.T) {
 	ctx := context.Background()
-	release, err := testdb.Lock(ctx, dsn)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer release()
-
-	gormDB, conn, err := db.OpenPostgresGORM(dsn)
+	gormDB, conn, err := db.OpenSQLiteGORM(filepath.Join(t.TempDir(), "inventory.sqlite"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer conn.Close()
-	defer func() {
-		if _, err := conn.ExecContext(ctx, truncateSaleConcurrencyTables); err != nil {
-			t.Errorf("cleanup truncate: %v", err)
-		}
-	}()
-	if err := conn.PingContext(ctx); err != nil {
-		t.Fatal(err)
-	}
-	if err := db.MigratePostgres(ctx, conn); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := conn.ExecContext(ctx, truncateSaleConcurrencyTables); err != nil {
+	if err := db.MigrateSQLite(ctx, conn); err != nil {
 		t.Fatal(err)
 	}
 

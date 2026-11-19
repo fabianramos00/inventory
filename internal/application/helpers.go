@@ -2,8 +2,8 @@ package application
 
 import "time"
 
-// PostgreSQL timestamptz keeps microseconds; truncating keeps the write
-// response and a later read identical on both backends.
+// Timestamps are kept at microsecond precision, matching the legacy API, so a
+// write response and a later read are identical.
 func nowUTC() time.Time {
 	return time.Now().UTC().Truncate(time.Microsecond)
 }

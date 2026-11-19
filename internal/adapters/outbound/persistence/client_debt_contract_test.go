@@ -12,8 +12,8 @@ import (
 	"inventory-desktop/internal/domain"
 )
 
-// testClientDebt runs the derived debt cache port against PostgreSQL and
-// SQLite: lock, recompute, debtor ordering, and integer-cents storage.
+// testClientDebt runs the derived debt cache port: lock, recompute, debtor
+// ordering, and integer-cents storage.
 func testClientDebt(t *testing.T, repos *repositories) {
 	t.Helper()
 	ctx := context.Background()
@@ -36,10 +36,7 @@ func testClientDebt(t *testing.T, repos *repositories) {
 	}
 
 	money := func(value string) any {
-		if repos.gorm.Dialector.Name() == "sqlite" {
-			return decimal.RequireFromString(value).Shift(2).IntPart()
-		}
-		return value
+		return decimal.RequireFromString(value).Shift(2).IntPart()
 	}
 	insertSale := func(createdAt time.Time, total, paid string, clientID *int64) {
 		t.Helper()
@@ -100,22 +97,12 @@ func testClientDebt(t *testing.T, repos *repositories) {
 		t.Fatalf("sibling debt = %s, want 0", siblingGot.DebtAmount)
 	}
 
-	if repos.gorm.Dialector.Name() == "sqlite" {
-		var cents int64
-		if err := repos.gorm.Raw("SELECT debt_amount FROM clients WHERE id = ?", client.ID).Row().Scan(&cents); err != nil {
-			t.Fatal(err)
-		}
-		if cents != 17000 {
-			t.Fatalf("sqlite debt_amount = %d cents, want 17000", cents)
-		}
-	} else {
-		var text string
-		if err := repos.gorm.Raw("SELECT debt_amount::text FROM clients WHERE id = ?", client.ID).Row().Scan(&text); err != nil {
-			t.Fatal(err)
-		}
-		if text != "170.00" {
-			t.Fatalf("postgres debt_amount = %q, want 170.00", text)
-		}
+	var cents int64
+	if err := repos.gorm.Raw("SELECT debt_amount FROM clients WHERE id = ?", client.ID).Row().Scan(&cents); err != nil {
+		t.Fatal(err)
+	}
+	if cents != 17000 {
+		t.Fatalf("stored debt_amount = %d cents, want 17000", cents)
 	}
 
 	sum, err := repos.clientDebt.DebtSum(ctx, client.ID)

@@ -157,7 +157,7 @@ func (s *catalogStore[T, M]) List(ctx context.Context, skip, limit int, search s
 	search = strings.TrimSpace(search)
 	var records []M
 
-	if search != "" && s.db.Dialector.Name() == "sqlite" {
+	if search != "" {
 		// ponytail: SQLite search scans the whole table so Go can case-fold Unicode; add FTS5 when catalog size makes it measurable.
 		if err := s.db.WithContext(ctx).Order("id DESC").Find(&records).Error; err != nil {
 			return nil, false, storeError(s.db, "list catalog", err)
@@ -170,9 +170,6 @@ func (s *catalogStore[T, M]) List(ctx context.Context, skip, limit int, search s
 	}
 
 	query := s.db.WithContext(ctx).Model(new(M))
-	if search != "" {
-		query = query.Where("strpos(lower(name), lower(?)) > 0", search)
-	}
 	if err := query.Order("id DESC").Offset(skip).Limit(limit + 1).Find(&records).Error; err != nil {
 		return nil, false, storeError(s.db, "list catalog", err)
 	}

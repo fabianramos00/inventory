@@ -164,23 +164,13 @@ func testSales(t *testing.T, repos *repositories) {
 			t.Fatalf("stored payment method = %q, want CASH", rawMethod)
 		}
 
-		// PostgreSQL keeps NUMERIC text; SQLite keeps integer cents (ADR-0016).
-		if repos.gorm.Dialector.Name() == "sqlite" {
-			var cents int64
-			if err := repos.gorm.Raw("SELECT total_amount FROM sales WHERE id = ?", created.ID).Row().Scan(&cents); err != nil {
-				t.Fatal(err)
-			}
-			if cents != 2120 {
-				t.Fatalf("stored sqlite total_amount = %d cents, want 2120", cents)
-			}
-		} else {
-			var text string
-			if err := repos.gorm.Raw("SELECT total_amount::text FROM sales WHERE id = ?", created.ID).Row().Scan(&text); err != nil {
-				t.Fatal(err)
-			}
-			if text != "21.20" {
-				t.Fatalf("stored postgres total_amount = %q, want 21.20", text)
-			}
+		// Money is stored as integer cents (ADR-0016).
+		var cents int64
+		if err := repos.gorm.Raw("SELECT total_amount FROM sales WHERE id = ?", created.ID).Row().Scan(&cents); err != nil {
+			t.Fatal(err)
+		}
+		if cents != 2120 {
+			t.Fatalf("stored total_amount = %d cents, want 2120", cents)
 		}
 
 		if _, err := repos.sales.Get(ctx, created.ID+1000); !errors.Is(err, domain.ErrNotFound) {
