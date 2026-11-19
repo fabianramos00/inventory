@@ -9,13 +9,12 @@ Read it before touching anything.
 (ferretería). It is based on two legacy web projects that are **read-only
 references**:
 
-- `../inventory-api` — FastAPI + PostgreSQL API (the contract source of truth).
+- `../inventory-api` — FastAPI API (the contract source of truth).
 - `../inventory-app` — React 19 + Vite web client (the UI source of truth).
 
 The desktop app embeds a React frontend and runs a Go REST API on loopback.
-The Go API mirrors the legacy FastAPI `/api/v1` contract. PostgreSQL is the
-primary database; when it is unreachable, the app can run on local SQLite in
-offline mode.
+The Go API mirrors the legacy FastAPI `/api/v1` contract. SQLite is the only
+database, stored under the OS config directory.
 
 Project status: **feature-complete.** Release is pending external
 packaging and signing.
@@ -26,9 +25,9 @@ packaging and signing.
 |---|---|
 | Desktop shell | Wails v2 (Go) |
 | Backend | Go 1.26, standard library `net/http` |
-| Database | PostgreSQL 17 primary; SQLite offline fallback; GORM in outbound adapters; `goose` migrations |
+| Database | SQLite; GORM in outbound adapters; `goose` migrations |
 | Auth | JWT access + refresh tokens, bcrypt |
-| Money | `shopspring/decimal` in Go, `NUMERIC(12,2)` in PostgreSQL |
+| Money | `shopspring/decimal` in Go, integer cents in SQLite |
 | Frontend | React 19, TypeScript 6, Vite 8, pnpm |
 | Data fetching | TanStack Query v5, axios |
 | Forms | react-hook-form, zod |
@@ -44,15 +43,12 @@ packaging and signing.
   In browser dev mode, `VITE_API_URL` is the fallback.
 - The API prefix is `/api/v1` and must match `docs/API-CONTRACT.md`.
 - Persistence and security are behind ports/adapters: services depend on
-  `internal/ports/{inbound,outbound}`, never on GORM, pgx, SQLite, JWT, or bcrypt.
+  `internal/ports/{inbound,outbound}`, never on GORM, SQLite drivers, JWT, or bcrypt.
   Outbound adapters live under `internal/adapters/outbound/`; inbound adapters
   live under `internal/adapters/inbound/`.
-- `DB_MODE=auto` probes PostgreSQL, then falls back to local SQLite. Use
-  `postgres` or `sqlite` to force a backend.
 - Business data is never stored in browser storage.
-- Migrations are backend-specific, versioned SQL files run by `goose`.
-- SQLite contains the auth tables and the full business schema. The UI shows a
-  persistent banner whenever the active backend is SQLite.
+- Migrations are versioned SQL files run by `goose`.
+- SQLite contains the auth tables and the full business schema.
 - Cross-device sync is not implemented. Do not invent sync behavior in a
   feature task; follow `docs/SYNC.md`.
 - The loopback server must never bind to `0.0.0.0`.
@@ -91,15 +87,13 @@ internal/
   adapters/
     httpapi/     # inbound HTTP adapter
     persistence/
-      postgres/  # pgx implementations
-      sqlite/    # modernc.org/sqlite implementations
+      gormstore/ # GORM repository adapters
   auth/          # JWT, passwords, refresh tokens
   config/        # env and app config
   db/            # connection + goose runners
-  bootstrap/     # DB_MODE selection and store wiring
+  bootstrap/     # store wiring
 migrations/
-  postgres/      # full legacy schema
-  sqlite/        # full business schema for offline mode
+  sqlite/        # full business schema
 frontend/        # copied React app
 docs/
 ```
@@ -272,7 +266,7 @@ A task is done only when:
 ## Testing rules
 
 - Go: table-driven unit tests for services; `httptest` for handlers;
-  integration tests against a real PostgreSQL database.
+  integration tests against a real SQLite database.
 - Frontend: Vitest for hooks, utilities, and components; Playwright for
   critical flows.
 - API parity: run the same request fixture against FastAPI and Go and compare

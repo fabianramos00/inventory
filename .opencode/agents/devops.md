@@ -29,7 +29,7 @@ Windows, and macOS.
 ## Project context
 
 - Wails v2 with Go 1.26, React 19, Vite 8, pnpm 12.
-- PostgreSQL 17 is the primary runtime database; `DB_MODE=auto` falls back to local SQLite, so PostgreSQL is not strictly required for offline business use.
+- SQLite is the only runtime database; the app creates its file under the OS config directory and needs no database server.
 - Targets: Linux (amd64), Windows (amd64, WebView2), macOS (universal).
 - Signing: Authenticode on Windows, Developer ID + notarization on macOS,
   checksums on Linux.
@@ -88,9 +88,8 @@ A red step blocks release.
 
 ### Runtime prerequisites
 
-- `DB_MODE=auto` (default), `postgres`, or `sqlite`.
-- PostgreSQL 17 reachable through `DATABASE_URL` when using Postgres.
 - Writable OS config directory for `config.env` and the default SQLite file.
+- Optional `SQLITE_PATH` when the database must live elsewhere.
 - Generated or supplied `SECRET_KEY` (32+ bytes).
 - Correct file permissions on the config and SQLite files.
 
@@ -99,7 +98,7 @@ A red step blocks release.
 - Version in `wails.json`, semantic versioning.
 - SHA-256 checksums published.
 - Signed artifacts per platform.
-- Release notes list app version, schema version, and minimum PostgreSQL.
+- Release notes list app version and schema version.
 - Migration backup and restore rehearsed.
 - Manual smoke test on each OS.
 

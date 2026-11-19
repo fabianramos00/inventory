@@ -25,8 +25,8 @@ You do not implement code, migrations, tests, or build changes.
 - Architecture: hexagonal ports/adapters. Wails embeds React; Go runs a
   loopback REST API on `127.0.0.1`; `internal/domain` and `internal/ports` are
   the center, `internal/application` holds use cases, and
-  `internal/adapters/{inbound/httpapi,outbound/persistence}` are the edges. PostgreSQL 17 is
-  primary with an automatic local SQLite fallback for offline business mode.
+  `internal/adapters/{inbound/httpapi,outbound/persistence}` are the edges. SQLite
+  is the only database.
 - Legacy references: `../inventory-api` (FastAPI contract) and
   `../inventory-app` (React UI). Both are read-only.
 - Locale: `es-CO`, COP, `America/Bogota`. UI Spanish; code/docs English.
@@ -62,7 +62,7 @@ statuses are server-derived. The store runs in Colombia and uses COP.
 
 ## Technical context
 
-- Go 1.26, Wails 2.16, PostgreSQL 17, pgx, goose.
+- Go 1.26, Wails 2.16, SQLite, GORM, goose.
 - React 19, TypeScript 6, Vite 8, TanStack Query v5, axios, zod.
 - Developer agents: `frontend`, `backend`, `devops`, `qa`.
 - Non-developer agents: `product`, `ux-designer`, `database`, `security`.

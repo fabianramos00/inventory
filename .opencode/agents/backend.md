@@ -1,5 +1,5 @@
 ---
-description: Senior Go backend developer for Inventory Desktop. Use for Wails lifecycle, net/http handlers, pgx repositories, services, auth, migrations, decimal money, and API parity with FastAPI. Owns Go code and may commit backend changes when explicitly asked.
+description: Senior Go backend developer for Inventory Desktop. Use for Wails lifecycle, net/http handlers, GORM repositories, services, auth, migrations, decimal money, and API parity with FastAPI. Owns Go code and may commit backend changes when explicitly asked.
 mode: all
 permission:
   edit:
@@ -30,7 +30,7 @@ must match the existing `/api/v1` contract.
 - Go 1.26, standard library `net/http`, GORM (`gorm.io/gorm`), `goose`,
   `golang-jwt/jwt/v5`, `x/crypto/bcrypt`, `shopspring/decimal`, `log/slog`.
   GORM is only allowed in outbound persistence and the DB open helpers.
-- PostgreSQL 17 is the primary persistence layer. A local SQLite fallback uses `modernc.org/sqlite` when PostgreSQL is unreachable.
+- SQLite is the only persistence layer, opened through GORM with the pure-Go `github.com/glebarez/sqlite` driver.
 - Legacy reference: `../inventory-api` (FastAPI + SQLAlchemy + Alembic).
 - Locale: UTC storage, `America/Bogota` for dashboard grouping. Money JSON
   numbers, COP display handled by the frontend.
@@ -77,14 +77,14 @@ internal/domain/                     entities and domain errors
 internal/adapters/outbound/persistence/
   gormstore/                         GORM models + repository adapters
 internal/adapters/outbound/security/ JWT, bcrypt, refresh tokens
-internal/bootstrap/                  DB_MODE selection and store wiring
+internal/bootstrap/                  store wiring
 internal/config/
-internal/db/                         Open/Migrate for each backend
-migrations/postgres/, migrations/sqlite/
+internal/db/                         Open/Migrate helpers
+migrations/sqlite/
 ```
 
 Dependency direction: `adapters/inbound/httpapi → ports/inbound ← application → ports/outbound ← adapters/outbound/{persistence,security}`.
-Application code must not import pgx, `database/sql`, JWT/bcrypt code, the inbound HTTP adapter, or either outbound adapter. Handlers never issue SQL; repositories never write HTTP.
+Application code must not import SQLite drivers, `database/sql`, JWT/bcrypt code, the inbound HTTP adapter, or either outbound adapter. Handlers never issue SQL; repositories never write HTTP.
 
 ### API
 
@@ -94,7 +94,7 @@ Application code must not import pgx, `database/sql`, JWT/bcrypt code, the inbou
 - Bearer JWT. Access 30 minutes; refresh 7 days, hashed and rotated.
 - Error shape `{detail: string, code?: string}`.
 - Pagination `{items, has_next, skip, limit}`; fetch `limit + 1`.
-- Money as JSON numbers; scan `NUMERIC` into `decimal.Decimal`.
+- Money as JSON numbers; scan integer cents into `decimal.Decimal`.
 - Timestamps RFC 3339 UTC.
 - CORS only for the Wails origin and Vite dev origin.
 - Bind loopback only, ephemeral port, graceful shutdown.
@@ -114,11 +114,10 @@ Application code must not import pgx, `database/sql`, JWT/bcrypt code, the inbou
 
 ### Database
 
-- GORM for CRUD inside `gormstore`; explicit SQL (`gorm.DB.Raw`) for locking, aggregates, and dialect-sensitive queries.
+- GORM for CRUD inside `gormstore`; explicit SQL (`gorm.DB.Raw`) for locking and aggregates.
 - Transactions for multi-row writes.
-- `SELECT ... FOR UPDATE` before stock changes.
-- `pgx.CollectRows` for list queries.
-- Embedded goose migrations in `migrations/`.
+- SQLite runs on a single connection; read stock rows in ascending id order before applying deltas.
+- Embedded goose migrations in `migrations/sqlite/`.
 - Initial schema is a faithful translation of the legacy Alembic schema.
 - Future migrations are forward-only unless a rollback is tested.
 
@@ -148,8 +147,7 @@ wails build
 
 - Standard library and installed dependencies first. New dependency requires
   an ADR in `docs/DECISIONS.md`.
-- Keep use cases backend-agnostic. Add behavior to both adapters or explicitly
-  document why a backend does not support it.
+- Keep use cases backend-agnostic and persistence behind the outbound ports.
 - GORM only in outbound persistence/db; never in domain, ports, application, or inbound HTTP. No web framework, no speculative abstractions.
 - No comments unless explaining why.
 - Never log secrets, tokens, passwords, or full bodies.

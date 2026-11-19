@@ -21,15 +21,8 @@ step "frontend: pnpm test / lint / build"
 step "go vet"
 go vet ./...
 
-step "go test (offline: SQLite + unit)"
-INVENTORY_TEST_DATABASE_URL= go test ./... -count=1
-
-if [ -n "${INVENTORY_TEST_DATABASE_URL:-}" ]; then
-	step "go test (PostgreSQL: $INVENTORY_TEST_DATABASE_URL)"
-	go test ./... -count=1
-else
-	step "go test (PostgreSQL skipped: INVENTORY_TEST_DATABASE_URL unset)"
-fi
+step "go test (SQLite + unit)"
+go test ./... -count=1
 
 step "git diff --check"
 git diff --check

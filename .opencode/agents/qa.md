@@ -26,7 +26,7 @@ documented business rules. You write tests, not product code.
 
 ## Project context
 
-- Wails v2 + React 19 + Go 1.26 + PostgreSQL 17.
+- Wails v2 + React 19 + Go 1.26 + SQLite.
 - Legacy FastAPI API is the contract reference; legacy React app is the UI
   reference.
 - 67 legacy endpoints plus `GET /healthz`.
@@ -62,14 +62,11 @@ documented business rules. You write tests, not product code.
 
 ### Go
 
-- `testing`, table-driven tests, `httptest`, real PostgreSQL for integration.
-- Test env: `INVENTORY_TEST_DATABASE_URL`; never point at dev/prod.
-- Apply backend migrations before the suite.
-- Run the same repository contract against Postgres and SQLite adapters.
+- `testing`, table-driven tests, `httptest`, real SQLite for integration.
+- Apply goose migrations before the suite; use a temp database file.
+- Run the repository contract against the GORM adapter.
 - SQLite tests use a temp file or isolated temp directory; verify file mode
   0600 and dir mode 0700.
-- Test `DB_MODE=postgres|sqlite` and `auto` fallback with an unreachable
-  Postgres DSN.
 - `-race` for concurrency, stock, and migration tests.
 - Money compared as decimals, never floats.
 

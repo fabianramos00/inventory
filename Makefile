@@ -5,20 +5,15 @@ endif
 
 export SEED_EMAIL SEED_PASSWORD SEED_NAME
 
-# Local development database, already running outside this repo. The DSN is the
-# app's built-in default (internal/config/config.go); override it with .env or
-# the environment. `make db-up` starts the optional compose Postgres 17 on
-# POSTGRES_HOST_PORT (default 5433) instead.
-DB_ENV := if [ -f .env ]; then set -a; . ./.env; set +a; fi; \
-	if [ -z "$$DB_MODE" ]; then DB_MODE=postgres; export DB_MODE; fi
+ENV_FILE := if [ -f .env ]; then set -a; . ./.env; set +a; fi
 
-.PHONY: help dev build test lint verify db-up db-down seed seed-catalogs
+.PHONY: help dev build test lint verify seed seed-catalogs
 
 help:
-	@echo "Targets: dev build test lint verify db-up db-down seed seed-catalogs"
+	@echo "Targets: dev build test lint verify seed seed-catalogs"
 
 dev:
-	@set -e; $(DB_ENV); \
+	@set -e; $(ENV_FILE); \
 	if [ -z "$$SECRET_KEY" ]; then unset SECRET_KEY; fi; \
 	APP_ENV=development wails dev $(WAILS_TAGS)
 
@@ -43,18 +38,12 @@ lint:
 verify:
 	scripts/verify.sh
 
-db-up:
-	docker compose up -d --wait postgres
-
-db-down:
-	docker compose down
-
 seed:
-	@set -e; $(DB_ENV); \
+	@set -e; $(ENV_FILE); \
 	test -n "$$SEED_EMAIL" || { echo "SEED_EMAIL is required"; exit 1; }; \
 	test -n "$$SEED_PASSWORD" || { echo "SEED_PASSWORD is required"; exit 1; }; \
 	go run ./cmd/seed
 
 seed-catalogs:
-	@set -e; $(DB_ENV); \
+	@set -e; $(ENV_FILE); \
 	go run ./cmd/seed-catalogs

@@ -21,9 +21,8 @@ design screens or write code.
 - Current system covers inventory, sales, clients, providers, purchase orders,
   supplier catalogs, users, and a dashboard.
 - Currency: COP. Dates: `DD/MM/YYYY`. Timezone: `America/Bogota`.
-- Offline business mode runs on local SQLite and is visible through a
-  persistent banner. There is no sync between SQLite and PostgreSQL; do not
-  promise cross-device or cross-backend synchronization.
+- Data lives in a local SQLite file on the counter PC. There is no
+  cross-device synchronization; do not promise it.
 - Legacy UI is the behavioral reference, but you define the desired behavior
   in business terms.
 
@@ -59,7 +58,7 @@ design screens or write code.
 
 You do not need implementation detail, but you must respect these constraints:
 
-- The app runs at the counter, on a desktop, against PostgreSQL.
+- The app runs at the counter, on a desktop, with a local SQLite file.
 - It may be used by several staff roles.
 - Data must survive restarts and be consistent across users.
 - Money and stock must be exact.

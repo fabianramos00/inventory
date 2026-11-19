@@ -17,9 +17,9 @@ remediation. You do not modify code or configuration.
 
 - Wails v2 desktop app. Go API bound to `127.0.0.1` with an ephemeral port.
 - React WebView stores JWT access and refresh tokens in `localStorage`.
-- PostgreSQL 17 holds customer, staff, pricing, and stock data.
-- Local SQLite may hold auth data offline; it is protected by file permissions,
-  not encryption at rest. Future sync is not implemented.
+- The local SQLite file holds customer, staff, pricing, and stock data.
+- SQLite holds auth and business data; it is protected by file permissions,
+  not encryption at rest. Sync is not implemented.
 - Legacy app used the same bearer-token model; the desktop app adds a local
   HTTP surface and a local config file.
 - Project status: feature-complete. There are no open Critical or High
@@ -54,7 +54,7 @@ costs, prices, stock.
 Trust boundaries:
 
 1. WebView → loopback API: hostile input.
-2. API → PostgreSQL: credentialed, parameterized SQL only.
+2. API → SQLite: parameterized SQL only; the file is owner-only.
 3. Local machine → loopback port: other processes can reach it.
 4. App → OS config: secrets at rest.
 
