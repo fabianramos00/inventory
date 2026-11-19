@@ -36,7 +36,7 @@ loopback-only binding. CORS is restricted to the webview origin.
 
 ## ADR-0003 — PostgreSQL remains the primary database
 
-**Status:** Accepted; extended by ADR-0012
+**Status:** Superseded by [ADR-0026](#adr-0026--postgresql-removed-sqlite-is-the-only-database).
 
 **Context:** The legacy schema, Alembic migrations, dashboard queries, and
 business rules are built on PostgreSQL. SQLite would require translating the
@@ -153,7 +153,7 @@ configured explicitly.
 
 ## ADR-0012 — Automatic PostgreSQL to SQLite fallback
 
-**Status:** Accepted; extended by ADR-0021
+**Status:** Superseded by [ADR-0026](#adr-0026--postgresql-removed-sqlite-is-the-only-database).
 
 **Context:** The desktop app must remain usable when PostgreSQL is not
 reachable, and a future sync feature needs a local source of truth. Shipping
@@ -178,6 +178,8 @@ tombstones, and an outbox.
 
 **Status:** Accepted
 
+**Amended by [ADR-0026](#adr-0026--postgresql-removed-sqlite-is-the-only-database):** the issuer now only ever identifies the single SQLite dataset; the cross-dataset guarantee is historical.
+
 **Context:** PostgreSQL and SQLite user IDs both start at 1. With a shared
 `SECRET_KEY`, a token minted while the app was running on SQLite could be
 accepted by a PostgreSQL-backed process as a different user with the same ID.
@@ -194,6 +196,8 @@ the simple backend issuer with a stable installation/tenant identifier.
 ## ADR-0014 — GORM limited to outbound persistence adapters
 
 **Status:** Accepted
+
+**Amended by [ADR-0026](#adr-0026--postgresql-removed-sqlite-is-the-only-database):** the PostgreSQL driver and the cross-backend contract suite are gone.
 
 **Context:** The remaining business modules are mostly CRUD over the legacy
 schema. Hand-written SQL for every table is slow to port and easy to drift, but
@@ -222,6 +226,8 @@ persistence abstraction.
 
 **Status:** Accepted
 
+**Amended by [ADR-0026](#adr-0026--postgresql-removed-sqlite-is-the-only-database):** the PostgreSQL half of this decision is historical.
+
 **Context:** Legacy FastAPI built catalog search as `ILIKE '%' || term || '%'`,
 so `%` and `_` in the term acted as SQL wildcards. The SQLite Go-side filter
 folds case in Go over a full-table scan, which cannot reproduce `ILIKE`
@@ -239,6 +245,8 @@ longer act as wildcards, a documented deviation from the legacy API.
 ## ADR-0016 — SQLite money is stored as integer cents
 
 **Status:** Accepted
+
+**Amended by [ADR-0026](#adr-0026--postgresql-removed-sqlite-is-the-only-database):** the PostgreSQL half of this decision is historical.
 
 **Context:** PostgreSQL stores money as `NUMERIC(12,2)` and Go reads it as a
 decimal. SQLite has no exact decimal type; storing `REAL` would lose precision
@@ -275,6 +283,8 @@ Pydantic behavior is intentional.
 ## ADR-0018 — UnitOfWork and StockRepository for stock mutations
 
 **Status:** Accepted
+
+**Amended by [ADR-0026](#adr-0026--postgresql-removed-sqlite-is-the-only-database):** SQLite is the only backend; locking relies on the single connection and transaction.
 
 **Context:** Sale creation, item mutations, deletion, and future order
 receiving must update stock and business rows atomically. Services own those
@@ -320,6 +330,8 @@ and status.
 ## ADR-0021 — SQLite offline mode is visible and unencrypted in v1
 
 **Status:** Accepted
+
+**Amended by [ADR-0026](#adr-0026--postgresql-removed-sqlite-is-the-only-database):** the SQLite-only build drops `DB_MODE` and the persistent backend banner. The unencrypted-at-rest risk still stands and is disclosed in [SECURITY.md](SECURITY.md) and [RELEASE.md](RELEASE.md).
 
 **Context:** SQLite now holds business data, including client PII and product
 pricing, not just auth rows. The database file is not encrypted at rest.
@@ -455,3 +467,22 @@ DM Mono 400, 500 latin subset (the italic 400 is unused and dropped).
 (ITF Free Font License), DM Mono under the SIL Open Font License 1.1; both
 permit embedding and redistribution in the app. Adding a weight or style
 requires downloading the file into `assets/fonts/` and one `@font-face` rule.
+
+## ADR-0026 — PostgreSQL removed; SQLite is the only database
+
+**Status:** Accepted; supersedes [ADR-0003](#adr-0003--postgresql-remains-the-primary-database) and [ADR-0012](#adr-0012--automatic-postgresql-to-sqlite-fallback).
+
+**Context:** The product ships as a single-PC Windows desktop app. SQLite is
+already bundled and carries the full auth and business schema, while the
+PostgreSQL path only served as a development and test switch. Keeping it costs
+a second adapter, a second migration set, dual-backend tests, and a DSN that
+users must never configure.
+
+**Decision:** Delete PostgreSQL entirely. SQLite is the only persistence
+backend: one adapter, one goose migration set, `SQLITE_PATH` as the only
+database setting. `DB_MODE` and `DATABASE_URL` are removed.
+
+**Consequences:** No database server, credentials, or network dependency at
+install or run time. The dual-backend contract and schema-parity suites are
+replaced by SQLite-only coverage. Existing PostgreSQL data is not migrated
+automatically; moving it would require a one-off export/import outside the app.

@@ -11,19 +11,19 @@ Security is a release gate, not a later hardening pass.
 - Access and refresh tokens.
 - Customer names, identity cards, emails, and phones.
 - Product costs, prices, and stock.
-- PostgreSQL credentials and the JWT signing secret.
+- The JWT signing secret.
 
 ### Trust boundaries
 
 ```text
-WebView (React) ── HTTP loopback ── Go API ── PostgreSQL
+WebView (React) ── HTTP loopback ── Go API ── SQLite
         │                              │
         └── localStorage tokens        └── config file / env
 ```
 
 1. **WebView ↔ Go API**: untrusted input crosses here.
-2. **Go API ↔ PostgreSQL**: credentialed connection; SQL must be
-   parameterized.
+2. **Go API ↔ SQLite**: local file; SQL must be parameterized and the file
+   protected by owner-only permissions.
 3. **Local machine ↔ app**: other local processes can reach the loopback
    port.
 4. **App ↔ OS config**: secrets live here.
@@ -51,16 +51,14 @@ WebView (React) ── HTTP loopback ── Go API ── PostgreSQL
   the Playwright `:4173` origin. Do not use `*` with credentials.
 - Close the HTTP server on app shutdown.
 - `GET /healthz` is unauthenticated and returns no business data. It reports
-  the active database backend (`{"status":"ok","database":"postgres|sqlite"}`)
-  so a fallback is visible to the client.
+  `{"status":"ok","database":"sqlite"}`.
 
 ### Authentication
 
 - Bearer JWT, HS256, 30-minute access token.
-- Access tokens carry `iss`, `iat`, and a random `jti`. The issuer is bound to
-  the backend (`inventory-desktop/<backend>`), and parsing requires the
-  expected issuer and HS256. A token minted for the SQLite dataset is rejected
-  by PostgreSQL and vice versa, even when user IDs collide.
+- Access tokens carry `iss`, `iat`, and a random `jti`. The issuer is
+  `inventory-desktop/sqlite`, and parsing requires the expected issuer and
+  HS256.
 - Refresh token: 32 random bytes, stored as a SHA-256 hash, rotated on every
   use, revoked on logout, and all revoked for a user when an admin changes
   that user's password. Access tokens issued before the reset remain valid
@@ -106,19 +104,8 @@ WebView (React) ── HTTP loopback ── Go API ── PostgreSQL
 
 - `.env`, DSNs, tokens, keys, and database dumps are gitignored.
 - The OS config file is created with owner-only permissions (`0600`).
-- Never log the DSN, `SECRET_KEY`, passwords, authorization headers, or full
-  request bodies.
-- The PostgreSQL account should have only the privileges the app needs.
-- Production uses a strong, unique database password.
-
-### Database
-
-- PostgreSQL listens on localhost or a private network, never the public
-  internet.
-- TLS for remote connections.
-- Backups are encrypted and access-controlled.
-- Migrations run with a dedicated role where possible.
-- No `echo`/query logging in production.
+- Never log `SECRET_KEY`, passwords, authorization headers, or full request
+  bodies.
 
 ### Local SQLite
 
@@ -132,13 +119,6 @@ WebView (React) ── HTTP loopback ── Go API ── PostgreSQL
 - SQLite is **not encrypted at rest**. Local business data must be protected by
   OS account separation and full-disk encryption. Encryption is not
   implemented.
-- The offline dataset is separate from PostgreSQL. A user or token from one
-  backend does not imply that the same user exists in the other. The JWT
-  issuer binding prevents token crossover; local users must be provisioned
-  per backend.
-- `DB_MODE=auto` can hide a misconfigured PostgreSQL DSN. The fallback logs a
-  warning and `/healthz` reports the active backend. Use `DB_MODE=postgres`
-  when the deployment must fail hard.
 - Back up the SQLite file with the app stopped, or use SQLite's backup API.
   Copying a live WAL database without its sidecars can lose data.
 
@@ -187,8 +167,6 @@ There are no open Critical or High findings. `pnpm audit` is clean, and
   unrelated directory or add connection parameters. Not remotely reachable.
 - **SQL-7 — Windows SQLite permissions.** `os.Chmod` does not set an ACL on
   Windows; roaming profiles widen the exposure of the unencrypted database.
-- **F6 — default PostgreSQL DSN.** The development DSN is the default, so a
-  missing `DATABASE_URL` can silently point at a local database.
 - **F7 — login timing enumeration.** An unknown email returns before bcrypt, so
   response timing can reveal whether an account exists.
 - **F8 — login limiter scope.** The limiter keys on the loopback client IP, so

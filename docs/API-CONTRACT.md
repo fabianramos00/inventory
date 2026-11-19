@@ -146,10 +146,11 @@ is both safer and compatible with the UI.
 
 ### Money
 
-- Database: `NUMERIC(12,2)`.
+- Database: integer cents in SQLite.
 - Go: `shopspring/decimal`.
 - JSON: number with up to two decimals.
-- Values with more than two decimals round half away from zero to two decimals; PostgreSQL `NUMERIC(12,2)` stores the rounded value.
+- Values with more than two decimals round half away from zero to two decimals
+  before being stored as cents.
 - Client-level payments are stricter: they reject more than two decimals,
   exponent form, strings, NaN/Inf, and values above `9999999999.99` instead of
   rounding. See [Client payments](#client-payments).
@@ -278,7 +279,7 @@ Item shape:
   Deleting a client referenced by a sale: `400` with
   `code: "FOREIGN_KEY_VIOLATION"`. Missing client: `404` with
   `detail: "Client not found"`.
-- Timestamps are RFC 3339 UTC on both backends.
+- Timestamps are RFC 3339 UTC.
 
 #### Sales
 

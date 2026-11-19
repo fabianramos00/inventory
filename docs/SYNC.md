@@ -6,15 +6,11 @@ impossible.
 
 ## Current behavior
 
-- PostgreSQL is the primary database.
-- `DB_MODE=auto` falls back to local SQLite when PostgreSQL is unreachable.
-- SQLite contains the auth tables and the full business schema. Catalog,
-  products, clients, providers, supplier catalogs, sales, purchase orders, and
-  the dashboard are implemented offline. Sync is still not implemented.
-- Local writes are not sent anywhere. An offline session is a separate
-  standalone dataset until sync exists.
-- Auth sessions are per installation. Do not assume the same user exists in
-  both databases.
+- SQLite is the only database and contains the auth tables and the full
+  business schema.
+- Local writes are not sent anywhere. An installation is a standalone dataset
+  until sync exists.
+- Auth sessions are per installation.
 
 ## Non-negotiable constraints for future sync
 
@@ -56,8 +52,8 @@ dedicated migration, after the protocol is designed:
 
 ```text
 sync_id        UUID/TEXT UNIQUE
-updated_at     timestamptz / TEXT UTC
-deleted_at     timestamptz / TEXT UTC NULL
+updated_at     TEXT UTC
+deleted_at     TEXT UTC NULL
 version        integer
 sync_outbox    id, entity, sync_id, operation, payload, created_at, attempts
 sync_cursor    device_id, last_pulled_sequence
@@ -79,7 +75,7 @@ sync_cursor    device_id, last_pulled_sequence
 - Two devices selling the last stock unit.
 - Clock skew and out-of-order delivery.
 - Delete/restore and tombstone retention.
-- Schema upgrade on both PostgreSQL and SQLite.
+- Schema upgrade on the local SQLite database.
 
 ## Out of scope now
 

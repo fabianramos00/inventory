@@ -1,16 +1,14 @@
 # Backend
 
 The backend is a Go REST API embedded in the Wails process. It mirrors the
-legacy FastAPI contract and owns database access through backend-specific
-adapters.
+legacy FastAPI contract and owns database access through outbound adapters.
 
 ## Stack
 
 - Go 1.26.
 - Standard library `net/http` with `http.ServeMux` method patterns.
-- GORM (`gorm.io/gorm`) behind outbound adapters, with
-  `gorm.io/driver/postgres` and pure-Go `github.com/glebarez/sqlite`.
-- `pgx/v5` underneath the PostgreSQL GORM driver.
+- GORM (`gorm.io/gorm`) behind outbound adapters, with pure-Go
+  `github.com/glebarez/sqlite`.
 - `goose` for embedded SQL migrations, run on the `*sql.DB` GORM exposes.
 - `golang-jwt/jwt/v5` for access tokens.
 - `golang.org/x/crypto/bcrypt` for passwords.
@@ -34,7 +32,7 @@ framework. No new dependency without an entry in [DECISIONS.md](DECISIONS.md).
 - `internal/adapters/outbound/persistence/gormstore/`: GORM models and repositories.
 - `internal/adapters/outbound/security/`: JWT, bcrypt, refresh-token crypto.
 - `internal/{config,db,bootstrap}/`: configuration, database open/migrate, wiring.
-- `migrations/{postgres,sqlite}/`: embedded goose SQL files.
+- `migrations/sqlite/`: embedded goose SQL files.
 
 Dependency direction: `adapters/inbound/httpapi → ports/inbound ← application → ports/outbound ← adapters/outbound/{persistence,security}`.
 The domain package is shared. Application services depend only on inbound and
@@ -82,9 +80,8 @@ transaction.
 Ports live in `internal/ports`. `internal/ports/inbound` defines use cases
 consumed by inbound adapters; `internal/ports/outbound` defines repositories and
 security services consumed by application services. One GORM adapter,
-`internal/adapters/outbound/persistence/gormstore`, implements the same
-outbound interfaces for PostgreSQL and SQLite. Bootstrap selects the backend
-and injects the repositories.
+`internal/adapters/outbound/persistence/gormstore`, implements the outbound
+interfaces. Bootstrap opens the database and injects the repositories.
 
 Rules:
 
@@ -96,25 +93,24 @@ Rules:
 - Pagination fetches `limit + 1` rows and returns `(items, hasNext)`.
 - Search uses the legacy columns and stays case-insensitive; wildcard
   handling is documented per module. Cap input length.
-- Lock products with `SELECT ... FOR UPDATE` before stock changes.
+- Serialize stock changes: SQLite runs on a single connection, and the
+  adapter reads product rows in ascending id order before applying deltas.
 - Map `gorm.ErrRecordNotFound` and `sql.ErrNoRows` to `domain.ErrNotFound`.
-- Multi-row writes use `db.Transaction` so both dialects commit atomically.
+- Multi-row writes use `db.Transaction` so the write commits atomically.
 - Configure GORM with the silent logger; never log SQL values, tokens,
   passwords, or full rows.
-- `gormstore.Timestamp` stores fixed-width UTC text. PostgreSQL accepts the
-  same string for `timestamptz`, and SQLite keeps the lexical order used by
-  `expires_at > ?`.
+- `gormstore.Timestamp` stores fixed-width UTC text so lexical comparisons
+  stay chronological (`expires_at > ?`).
 - SQLite booleans are stored as integers; GORM converts them on read.
-- Scan `NUMERIC` into a decimal, never into `float64`:
+- Scan money into a decimal, never into `float64`:
 
 ```go
-var raw string
-if err := row.Scan(&raw); err != nil { ... }
-amount, err := decimal.NewFromString(raw)
+var cents int64
+if err := row.Scan(&cents); err != nil { ... }
+amount := decimal.New(cents, -2)
 ```
 
-Use `pgtype.Numeric` only when a raw query needs its integer/scale parts. Add a
-compile-time interface assertion when implementing a port.
+Add a compile-time interface assertion when implementing a port.
 
 ## Data model
 
@@ -150,7 +146,7 @@ Dates are `time.Time` in UTC. Format responses with `time.RFC3339`.
 
 - All `/users` routes require an authenticated superuser; other users get `403`.
 - List supports `skip`, `limit` (default 100, max 200), and `search` (max 256)
-  over `full_name` and `email`, case-insensitive on both backends.
+  over `full_name` and `email`, case-insensitive.
 - Email is trimmed and validated with `net/mail`; password is 8–128 characters
   and at most 72 bytes.
 - `POST /users` returns `200` to match legacy behavior. Update is partial; an
@@ -178,12 +174,11 @@ Never log passwords, tokens, authorization headers, or full request bodies.
   `400 FOREIGN_KEY_VIOLATION`; missing rows use the legacy details
   (`Category not found`, `Brand not found`, `Material not found`,
   `Unit of Measure not found`).
-- Search treats `%` and `_` literally on both backends — a deliberate
+- Search treats `%` and `_` literally — a deliberate
   difference from legacy `ILIKE` wildcard behavior, documented in
   [ADR-0015](DECISIONS.md#adr-0015--inventory-search-treats-sql-wildcards-literally).
-  PostgreSQL uses `strpos(lower(name), lower(?)) > 0`; SQLite uses Go Unicode
-  case folding over a full-table scan (`ponytail:` add FTS5 if catalog size
-  makes the scan measurable).
+  SQLite uses Go Unicode case folding over a full-table scan (`ponytail:` add
+  FTS5 if catalog size makes the scan measurable).
 
 ## Products
 
@@ -214,10 +209,9 @@ Never log passwords, tokens, authorization headers, or full request bodies.
 - Stats: `total_products`, `total_stock`, `low_stock_count`, and
   `total_inventory_value`. Inventory value uses sale `price`, not `cost`, and
   is returned as a decimal-derived JSON number.
-- PostgreSQL `price`/`cost` are `NUMERIC(12,2)`, read as text and written with
-  two fixed decimals. SQLite stores integer cents: reads use
-  `decimal.New(cents, -2)` and writes use `rounded.Shift(2).IntPart()`; stats
-  sums stay integer until conversion. See
+- `price`/`cost` are integer cents: reads use `decimal.New(cents, -2)` and
+  writes use `rounded.Shift(2).IntPart()`; stats sums stay integer until
+  conversion. See
   [ADR-0016](DECISIONS.md#adr-0016--sqlite-money-is-stored-as-integer-cents).
 - `price_history` is never written. The legacy API declared the table and
   cascade but did not record product price changes, so the port preserves that
@@ -236,8 +230,7 @@ Never log passwords, tokens, authorization headers, or full request bodies.
   create and `updated_at` stays `null` until a field actually changes.
   `debt_amount` is the non-negative server-maintained cache
   `SUM(max(sale.total_amount - sale.amount_paid, 0))` over the client's sales,
-  stored as `NUMERIC(12,2)` on PostgreSQL and integer cents on SQLite, and
-  never accepted from a request body.
+  stored as integer cents and never accepted from a request body.
 - `name` is required and trimmed. The three optional fields are trimmed;
   empty strings become `null`. Create accepts them as omitted, `null`, or
   empty. Update is partial: omitted fields stay unchanged, explicit `null`
@@ -248,13 +241,11 @@ Never log passwords, tokens, authorization headers, or full request bodies.
   referenced by a sale maps to `400 FOREIGN_KEY_VIOLATION`; missing rows map
   to `404 Client not found`. Email and phone have no format validation,
   matching legacy.
-- Search treats `%` and `_` literally on both backends. PostgreSQL uses
-  `strpos(lower(column), lower(?)) > 0` over the four fields; SQLite scans the
-  table and folds case in Go (`ponytail:` add FTS5 when the client table makes
-  the scan measurable).
-- Timestamps are stored through `gormstore.Timestamp` on both backends.
-  PostgreSQL keeps microseconds and SQLite keeps nanoseconds, so exactness
-  beyond microseconds is backend-specific.
+- Search treats `%` and `_` literally. SQLite scans the table and folds case
+  in Go (`ponytail:` add FTS5 when the client table makes the scan
+  measurable).
+- Timestamps are stored through `gormstore.Timestamp` as fixed-width UTC text
+  with nanosecond precision.
 
 ## Providers
 
@@ -274,10 +265,9 @@ Never log passwords, tokens, authorization headers, or full request bodies.
 - Duplicate names are allowed; the table has no unique constraint. Deleting a
   provider referenced by a purchase order or supplier catalog maps to `400
   FOREIGN_KEY_VIOLATION`; missing providers map to `404 Provider not found`.
-- Search treats `%` and `_` literally on both backends. PostgreSQL uses
-  `strpos(lower(column), lower(?)) > 0` over the three fields; SQLite scans the
-  table and folds case in Go (`ponytail:` add FTS5 when the provider table
-  makes the scan measurable).
+- Search treats `%` and `_` literally. SQLite scans the table and folds case
+  in Go (`ponytail:` add FTS5 when the provider table makes the scan
+  measurable).
 
 ## Supplier catalogs
 
@@ -290,8 +280,7 @@ Never log passwords, tokens, authorization headers, or full request bodies.
 - Lists return `{items, has_next, skip, limit}`, order `id DESC`, and share the
   100/200 pagination rules. `provider_id` and `product_id` filters apply only
   when positive.
-- `last_quoted_cost` is money. PostgreSQL reads `NUMERIC(12,2)` as text and
-  writes/reads decimals; SQLite stores integer cents and converts with
+- `last_quoted_cost` is money stored as integer cents and converted with
   `decimal.New(cents, -2)`. JSON carries a number. `lead_time` is a nullable
   integer number of days.
 - Missing rows map to `404 Supplier catalog not found`.
@@ -305,8 +294,7 @@ Never log passwords, tokens, authorization headers, or full request bodies.
   comes from the bearer token on create. `order_date` is set once at create and
   serialized as RFC 3339 UTC.
 - `total_amount` is the sum of item subtotals, calculated by the service.
-  Money uses `decimal.Decimal`; PostgreSQL stores `NUMERIC(12,2)` and SQLite
-  stores integer cents. Statuses are lowercase in the API and uppercase in the
+  Money uses `decimal.Decimal`; the database stores integer cents. Statuses are lowercase in the API and uppercase in the
   database.
 - Lists return `{items, has_next, skip, limit}`, order `id DESC`, and share the
   100/200 pagination rules. Filters: `provider_id`, `status`,
@@ -397,9 +385,8 @@ Never log passwords, tokens, authorization headers, or full request bodies.
 
 - Endpoints under `/api/v1/dashboard`: summary, sales-trend, top-products, and
   order-status-distribution. All require an active user and are read-only.
-- Aggregates run as raw SQL in `gormstore`. PostgreSQL sums `NUMERIC(12,2)` as
-  text decimals; SQLite sums integer cents and converts once in the adapter.
-  No `float64` money path.
+- Aggregates run as raw SQL in `gormstore`. Sums stay integer cents and are
+  converted once in the adapter. No `float64` money path.
 - Summary: `inventory_value` is `SUM(price * stock_quantity)` at sale price;
   `total_sales_today` sums sales created since Bogota midnight;
   `pending_payment_sales` is `SUM(total_amount - amount_paid)` for unpaid or
@@ -416,8 +403,7 @@ Never log passwords, tokens, authorization headers, or full request bodies.
   (two decimals) with `0` when there are no orders.
 - Bogota day bucketing uses a fixed `-05:00` offset because Colombia has no
   DST, so the runtime does not need tzdata and never uses the host timezone.
-  PostgreSQL uses `AT TIME ZONE 'America/Bogota'`; SQLite uses
-  `date(created_at, '-5 hours')` on the stored UTC text.
+  SQLite uses `date(created_at, '-5 hours')` on the stored UTC text.
 
 ## Transactions and stock
 
@@ -447,8 +433,8 @@ Sale and payment mutations lock the client row before the sale row:
 
 ```text
 BEGIN
-  ClientDebtRepository.Lock(client id)                -- SQLite: write txn
-  SELECT ... FROM sales WHERE id = ? FOR UPDATE
+  ClientDebtRepository.Lock(client id)
+  SELECT ... FROM sales WHERE id = ?
   read amount_paid / validate remaining debt
   insert or delete sale_payments row
   amount_paid = SUM(sale_payments.amount) for this sale
@@ -462,18 +448,16 @@ delete, and payment insert/delete. A stale item recalculation therefore cannot
 overwrite a committed payment. Item mutations use the same boundary, adjusting
 stock by the delta and recalculating the sale. Deleting a sale locks the
 product ids, restores each item quantity, deletes the items, deletes the sale
-(payments cascade), then recomputes the client debt. PostgreSQL serializes
-competing writers with `SELECT ... FOR UPDATE`; SQLite forces a write
-transaction before the read. Client reassignment locks both client rows in
-ascending id order, then the sale. The same stock rule applies to order
+(payments cascade), then recomputes the client debt. SQLite forces a write
+transaction before the read and runs on a single connection. Client
+reassignment locks both client rows in ascending id order, then the sale. The same stock rule applies to order
 receiving.
 
 Order receiving:
 
 ```text
 BEGIN
-  SELECT ... FROM purchase_orders WHERE id = ? FOR UPDATE
-  reread status (another writer may have committed)
+  read the order and status
   if old status != received and new status == received:
     load items
     StockRepository.LockForUpdate(product ids sorted ascending)
@@ -485,71 +469,51 @@ BEGIN
 COMMIT
 ```
 
-The order row lock serializes concurrent receiving transitions, so the stock
-increment happens exactly once. Status and totals are derived on the server.
+Receiving rereads the status inside the transaction, so the stock increment
+happens exactly once. Status and totals are derived on the server.
 Never trust client totals.
 
 ## Configuration
 
 Load from environment, then the OS config file, then defaults. See
-[ARCHITECTURE.md](ARCHITECTURE.md). `DB_MODE` selects `auto` (default),
-`postgres`, or `sqlite`. In `auto`, PostgreSQL is probed with a 3-second
-timeout and SQLite is opened on failure. Validate the DSN at startup when it
-is used. Generate and persist `SECRET_KEY` when missing.
+[ARCHITECTURE.md](ARCHITECTURE.md). Generate and persist `SECRET_KEY` when
+missing.
 
-Every value read through the config lookup is trimmed, so a blank value
-(`DATABASE_URL="  "`) counts as unset and falls through to the next source
-instead of becoming a broken DSN. `SQLITE_PATH` is the exception: a blank
-value is rejected with an error, because an empty path resolves to the
-working directory, which the SQLite open helper would chmod to `0700` and
-turn into a stray database file.
+Every value read through the config lookup is trimmed. `SQLITE_PATH` is the
+exception: a blank value is rejected with an error, because an empty path
+resolves to the working directory, which the SQLite open helper would chmod
+to `0700` and turn into a stray database file.
 
-`DATABASE_URL` defaults to the DSN in `internal/config/config.go`
-(`defaultDatabaseURL`). That literal lives only in that file; every other
-component reads the resolved value from the config.
-
-The resolved database target is logged at startup. `database ready` carries
-the backend plus the PostgreSQL host, port, and database name, and the `auto`
-fallback warning carries the same target plus the hint `set DB_MODE=postgres
-to fail hard`. Targets are parsed from the DSN with `net/url` and never
-include the user or the password; a DSN that is not a URI logs the generic
-`target=unknown` marker.
-
-In `postgres` mode the connection attempt is bounded by a 10-second ping
-timeout, so a black-holed host fails fast instead of hanging until the OS
-TCP timeout. The `auto` probe keeps its 3-second timeout.
+The resolved database target is logged at startup: `database ready` carries
+`backend=sqlite` and the resolved path. No credentials are involved.
 
 ## Migrations
 
-- SQL files live under `migrations/postgres/` and `migrations/sqlite/`, each
-  embedded with `embed.FS`.
+- SQL files live under `migrations/sqlite/`, embedded with `embed.FS`.
 - Naming: `00001_core.sql`, `00002_catalog.sql`, `00003_sales.sql`,
-  `00004_purchases.sql` on both backends. Each file is a domain-grouped
-  baseline in its final schema shape and ships a `-- +goose Down` that
-  exactly reverses its `Up`.
-- PostgreSQL integer ids use `GENERATED BY DEFAULT AS IDENTITY`. The legacy
-  per-table `id` and name indexes (`ix_*_id`, `ix_products_name`,
-  `ix_providers_name`, `ix_users_full_name`) are gone.
+  `00004_purchases.sql`. Each file is a domain-grouped baseline in its final
+  schema shape and ships a `-- +goose Down` that exactly reverses its `Up`.
 - The history is squashed because no development or test database predates
   these baselines. There is no backfill or table rebuild: `00003_sales`
   declares `sales` already without `payment_method`, creates `sale_payments`
   directly, and declares `clients.debt_amount` in final form.
   `00004_purchases` declares its tables in final form too. Future changes get
   one new file each.
-- The squash changed the version space: a database created before the squash
-  must be recreated. A goose row for any version at or below `8` is not a
-  valid baseline for this set.
-- SQLite uses goose dialect `sqlite3`; its four baselines mirror PostgreSQL:
-  core (auth tables), catalog, sales (clients, sales, ledger), and purchases.
-- The catalog, product, client, provider, supplier catalog, purchase order,
-  and sales repositories and handlers are implemented. Dashboard aggregates
-  are implemented and contract-tested on both backends. Do not translate
-  business tables piecemeal; parity tests come with the adapters.
-- Run at startup when `AUTO_MIGRATE=true`; otherwise expose an explicit
-  migrate command.
-- The runner is goose on the `*sql.DB` returned by `OpenPostgresGORM` or
-  `OpenSQLiteGORM`. Never use GORM AutoMigrate, and never edit a migration that
-  has shipped.
+- The squash changed the version space: the current set is versions 1–4.
+  Startup compares the recorded goose history against the embedded set. If the
+  database records a version this build does not ship (a row above `4`, or any
+  row with no matching file), startup fails with
+  `database schema is incompatible with this build` and tells the operator the
+  database came from a newer or different build, to restore a backup or
+  recreate it, and that nothing was deleted. A fresh database, or one at
+  version `≤ 4`, migrates normally. The check runs before serving even when
+  `AUTO_MIGRATE=false`; it never deletes or rewrites the file. There is no
+  PostgreSQL import.
+- SQLite uses goose dialect `sqlite3`; its four baselines are core (auth
+  tables), catalog, sales (clients, sales, ledger), and purchases.
+- Run at startup when `AUTO_MIGRATE=true`.
+- The runner is goose on the `*sql.DB` returned by `OpenSQLiteGORM`. Never use
+  GORM AutoMigrate, and never edit a migration that has shipped.
 
 ### Revert, edit, and release rules
 
@@ -616,13 +580,10 @@ backend and target before writing, so seeding the wrong database is
 self-evident:
 
 ```text
-seeding backend=postgres host=127.0.0.1:5432 database=inventory_desktop
 seeding backend=sqlite path=/home/user/.config/inventory-desktop/data/inventory.sqlite
 ```
 
-When the resolved backend is SQLite, both commands also print a warning that
-they seed the local offline database; the app may still be running on
-PostgreSQL. No credentials are printed.
+No credentials are printed.
 
 ## Boundaries
 

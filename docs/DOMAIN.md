@@ -106,7 +106,7 @@ Transitioning to `received` is the only status change with stock side effects.
 
 ## Database representation
 
-PostgreSQL stores SQLAlchemy enum **names**, not values:
+The schema stores SQLAlchemy enum **names**, not values:
 
 | API/JSON | Database label |
 |---|---|
@@ -122,7 +122,7 @@ wrong case returns an empty result instead of an error. Sale payment and
 purchase-order payment are different enum types; `PARTIAL` exists only for
 sales.
 
-Several legacy defaults are Python-side only and are absent from PostgreSQL:
+Several legacy defaults are Python-side only and are absent from the schema:
 `products.stock_quantity` (0), `products.low_stock_threshold` (10),
 `sales.amount_paid` (0), `sale_items.delivered_quantity` (0), and
 `purchase_orders.total_amount` (0). Go inserts must supply them explicitly.
@@ -131,7 +131,7 @@ Several legacy defaults are Python-side only and are absent from PostgreSQL:
 
 1. `products.sku` is unique. `clients.identity_card` is unique when present.
 2. `sale_items.quantity > 0`; `delivered_quantity` is between 0 and
-   `quantity`. PostgreSQL enforces this with `ck_sale_items_delivered_valid`;
+   `quantity`. The schema enforces this with `ck_sale_items_delivered_valid`;
    the legacy add/update item paths also validate it. The create path must map
    the database constraint violation to a readable `400`/`422`.
 3. `amount_paid` is non-negative and equals the sum of the sale's payment
@@ -184,12 +184,12 @@ Several legacy defaults are Python-side only and are absent from PostgreSQL:
 | Receive purchase order | `stock += quantity` per item |
 | Delete purchase order | No stock change |
 
-Product rows are locked with `SELECT ... FOR UPDATE` before stock changes so
+Stock changes run in a write transaction on SQLite's single connection, so
 two concurrent sales cannot oversell the same unit.
 
 ## Money
 
-- Stored as `NUMERIC(12,2)`.
+- Stored as integer cents.
 - Go uses `shopspring/decimal`; SQL scanning never goes through `float64`.
 - JSON carries money as a number, matching the legacy `MoneyInput` serializer.
 - Display uses `es-CO` and COP: `$ 1.234,56`.

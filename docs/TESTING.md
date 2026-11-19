@@ -9,10 +9,10 @@ behavior. They are not optional polish.
 |---|---|---|
 | Go unit | `testing` | Services, decimal math, status derivation, validation |
 | Go handler | `httptest` | Routing, auth, status codes, JSON shape |
-| Go integration | `testing` + PostgreSQL | Transactions, stock locking, migrations |
-| Go repository contract | `testing` + PostgreSQL/SQLite | Same port cases against both adapters |
+| Go integration | `testing` + SQLite | Transactions, stock locking, migrations |
+| Go repository contract | `testing` + SQLite | Port cases against the GORM adapter |
 | Go migration | `testing` + SQLite | Schema rebuild and sale-payment backfill |
-| Go bootstrap | `testing` | `DB_MODE` selection and SQLite fallback |
+| Go bootstrap | `testing` | SQLite open, permissions, and store wiring |
 | Frontend unit | Vitest | Hooks, formatters, utilities, components |
 | Frontend E2E | Playwright | Auth, users, inventory, lists, sales, client debt, purchase orders, dashboard aggregates, floating menus, KPI strip |
 | Contract parity | Go test | Same fixtures against FastAPI and Go (67 legacy endpoints) |
@@ -26,18 +26,13 @@ go test -race ./...
 go vet ./...
 gofmt -l .
 
-# One DSN for every PostgreSQL suite. The database name must end in "_test";
-# testdb.ValidateTestDSN refuses anything else before opening a connection.
-export INVENTORY_TEST_DATABASE_URL='postgresql://inventory:inventory@127.0.0.1:5432/inventory_desktop_test'
-
-# Go integration (auth flow, real PostgreSQL 17)
+# Go integration (auth flow on a fresh SQLite database)
 go test -v ./internal/adapters/inbound/httpapi
 
-# Go repository contract (PostgreSQL case skips when the env var is unset)
+# Go repository contract
 go test -v ./internal/adapters/outbound/persistence
-go test -v ./internal/adapters/outbound/persistence   # SQLite contract only
 
-# Go bootstrap and DB_MODE fallback
+# Go bootstrap
 go test -v ./internal/bootstrap
 
 # Frontend
@@ -52,9 +47,8 @@ Run the checks that cover the changed area before committing. Run the full
 suite before release. CI runs `make verify` plus one
 `go test -race ./... -count=1`.
 
-`scripts/verify.sh` is the only entry point that runs the Go suite **both
-ways**: once with `INVENTORY_TEST_DATABASE_URL=` (SQLite and unit tests
-only) and once with the variable set (PostgreSQL suites included).
+Every Go suite runs on a throwaway SQLite database under `t.TempDir()`; no
+external server or environment variable is required.
 
 ## Go unit tests
 
@@ -82,63 +76,18 @@ Use `httptest.NewServer` with a real router and fake services.
 - Money fields are JSON numbers with two decimals.
 - Response field names match [API-CONTRACT.md](API-CONTRACT.md).
 
-## PostgreSQL test database
-
-All PostgreSQL suites read one variable, the one exported in
-[Commands](#commands). Nothing else is configurable per suite.
-
-Rules:
-
-- **The database name must end in `_test`.** `tests/testdb.ValidateTestDSN`
-  parses the DSN and refuses anything else *before* a connection is opened,
-  because the suites truncate every business table. A DSN pointing at
-  `inventory_desktop` or `postgres` fails with
-  `the test database name must end in "_test"`.
-- **The suites skip when the variable is unset.** `go test ./...` without
-  `INVENTORY_TEST_DATABASE_URL` is green even when the PostgreSQL suites
-  never ran. A skipped suite is not coverage. Use `scripts/verify.sh`
-  (`make verify`), which runs the suite twice: with the variable cleared
-  (SQLite plus unit tests) and with it set (PostgreSQL included).
-- Never point the variable at the development or production database.
-
-Creating the test database depends on who owns the role:
-
-- **Locally** the `inventory` role is not a superuser, so it cannot create a
-  database. Use the admin role:
-
-  ```bash
-  PGPASSWORD=postgres psql -h 127.0.0.1 -p 5432 -U postgres -d postgres \
-    -c 'CREATE DATABASE inventory_desktop_test OWNER inventory'
-  ```
-
-- **In CI** the service sets `POSTGRES_USER=inventory`, which is the
-  container superuser, so the documented command works as-is:
-
-  ```bash
-  PGPASSWORD=inventory psql -h localhost -p 5433 -U inventory -d inventory \
-    -c 'CREATE DATABASE inventory_desktop_test'
-  ```
-
-  Port `5433` is the CI-only container port. The local development database
-  is PostgreSQL 17 on `127.0.0.1:5432`; the compose database on `5433` is
-  optional.
-
 ## Go integration tests
 
-The integration test is gated by the environment variable; without it the
-test skips instead of failing.
+The integration tests open a fresh SQLite database per test.
 
 ```bash
-# INVENTORY_TEST_DATABASE_URL is exported above.
 go test -v ./internal/adapters/inbound/httpapi
 ```
 
 Rules:
 
 - Apply goose migrations before the suite.
-- Each test runs in its own transaction when possible, or truncates the
-  affected tables after itself.
-- Never run integration tests against the development or production database.
+- Each test gets its own database file under `t.TempDir()`.
 - Required cases:
   - Concurrent sale creation cannot oversell the last unit.
   - Sale creation decrements stock; deletion restores it.
@@ -167,24 +116,18 @@ Rules:
 ## Repository contract tests
 
 `internal/adapters/outbound/persistence/contract_test.go` runs one shared suite
-through the GORM store against both backends, so PostgreSQL and SQLite cannot
-drift behind the same `internal/ports/outbound` interfaces.
+through the GORM store, so the repositories cannot drift behind the
+`internal/ports/outbound` interfaces.
 
-- PostgreSQL: opens `db.OpenPostgresGORM`, uses `INVENTORY_TEST_DATABASE_URL`,
-  applies goose migrations on the exposed `*sql.DB`, and truncates all
-  auth/business tables before the suite. It skips when the variable is unset.
-- SQLite: opens `db.OpenSQLiteGORM` on a fresh database under `t.TempDir()`,
-  applies the SQLite goose migrations, and needs no external server.
-- The contract suite and the `httpapi` auth integration test share the test
-  database; both take the PostgreSQL advisory lock in `tests/testdb` so
-  parallel package test binaries cannot truncate each other's fixtures.
+- Opens `db.OpenSQLiteGORM` on a fresh database under `t.TempDir()` and applies
+  the SQLite goose migrations.
 - The sale suite includes the payment ledger: opening row, `id DESC` paging,
   `SumPayments`, `EXISTS` method filter, delete recompute, second-delete
-  `NotFound`, and sale-delete cascade must pass against both adapters.
+  `NotFound`, and sale-delete cascade.
 
 Refresh-token timestamps use `gormstore.Timestamp`, which writes a fixed-width
 UTC format (`2006-01-02T15:04:05.000000000Z`) so the lexicographic
-`expires_at > ?` comparison stays chronological on SQLite and PostgreSQL. The
+`expires_at > ?` comparison stays chronological. The
 read path parses with `time.RFC3339Nano` and normalizes to UTC, so values with
 a zero fraction or trimmed trailing zeros are accepted instead of failing.
 
@@ -208,10 +151,9 @@ started on `127.0.0.1:8787` and the frontend is served by `vite preview` on
 frontend once before Playwright starts. Specs authenticate through
 `e2e/global-setup.ts` and reuse the saved `AUTH_FILE` storage state, so the
 suite never re-logs-in per test. The app serves its fonts locally
-(`frontend/src/assets/fonts/`), so the suite needs no internet access. The API
-uses `DATABASE_URL`, then `INVENTORY_TEST_DATABASE_URL`, and finally the
-local `inventory_desktop_test` on `127.0.0.1:5432`, so the suite never
-writes to the development database.
+(`frontend/src/assets/fonts/`), so the suite needs no internet access. The
+Playwright `webServer` points `SQLITE_PATH` at a throwaway database file, so
+the suite never writes to the user's real database.
 
 `frontend/playwright.config.ts` lists the full-stack specs in `testMatch`. A
 new spec file that is not listed is never executed, so register it there.
@@ -396,7 +338,7 @@ of the same approved additive divergence, so they stay outside the 67-endpoint
 parity matrix. Coverage:
 
 - `internal/adapters/inbound/httpapi/client_payment_integration_test.go`
-  against SQLite and PostgreSQL:
+  against SQLite:
   - Cache reconciliation after sale create, item add/update/delete, sale
     delete, client reassignment, and per-sale payment create/delete. Each step
     asserts the cached `clients.debt_amount` equals `SUM(max(total - paid, 0))`
@@ -413,14 +355,13 @@ parity matrix. Coverage:
     drives validation: the full payment still succeeds against the derived
     debt and an overpayment beyond the derived debt is rejected.
 - `internal/adapters/outbound/persistence/client_debt_contract_test.go` runs
-  `Lock`, `SetClientDebt`, `DebtSum`, and limited `DebtorSales` against both
-  adapters, including SQLite integer-cents storage, derived sums, debtor
+  `Lock`, `SetClientDebt`, `DebtSum`, and limited `DebtorSales`, including
+  integer-cents storage, derived sums, debtor
   ordering, and the debtor limit.
 - `internal/adapters/outbound/persistence/client_debt_concurrency_test.go`
-  (PostgreSQL only) proves two concurrent client payments cannot overpay, a
-  payment racing an item edit leaves the cache equal to the derived debt, and
-  a sale client reassignment racing a payment neither deadlocks nor loses a
-  cache update on either client.
+  proves two concurrent client payments cannot overpay, a payment racing an
+  item edit leaves the cache equal to the derived debt, and a sale client
+  reassignment racing a payment neither deadlocks nor loses a cache update.
 - `internal/db/client_debt_migration_test.go` proves the squashed baseline
   stores `clients.debt_amount` as integer cents, defaults new clients to zero,
   and rejects negative debt.
@@ -437,19 +378,16 @@ parity matrix. Coverage:
 
 `GET /api/v1/users/options` is an approved additive divergence. The legacy API
 has no equivalent, so it stays outside the 67-endpoint matrix. It is covered
-by Go handler tests, the repository contract (PostgreSQL and SQLite), and an
+by Go handler tests, the repository contract, and an
 HTTP integration test: regular-user access, `id`/`full_name`-only payload,
 active-only results, name-only search, and the superuser-only `/users` list.
 
 ## Remaining risks
 
-- The squashed baselines carry no backfills or rebuilds, so the only
-  PostgreSQL-specific migration risk is applying the four `Up`/`Down` files.
-  The schema tests exercise that path when `INVENTORY_TEST_DATABASE_URL` is
-  set; otherwise it is skipped.
-- A plain `go test ./...` skips every PostgreSQL suite when
-  `INVENTORY_TEST_DATABASE_URL` is unset and still reports success. Run
-  `scripts/verify.sh` (or export the variable) before trusting a green run.
+- The squashed baselines carry no backfills or rebuilds. The schema tests
+  exercise every `Up`/`Down` file on a throwaway SQLite database.
+- SQLite is the only database, so a green `go test ./...` covers every Go
+  suite; no environment variable can silently skip a backend.
 
 ## Accessibility checks
 
@@ -466,7 +404,5 @@ active-only results, name-only search, and the superuser-only `/users` list.
 - The changed behavior has at least one test.
 - A bug fix has a regression test that fails before the fix.
 - Contract parity is updated when an endpoint changes.
-- A PostgreSQL suite that skipped because `INVENTORY_TEST_DATABASE_URL` was
-  unset is not coverage: run it with the variable set.
 - New tests are deterministic and do not depend on wall-clock time or remote
   services.
