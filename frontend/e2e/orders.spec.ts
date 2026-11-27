@@ -39,8 +39,8 @@ test('crea un pedido, lo recibe una sola vez y no revierte stock al eliminarlo',
     await page
       .getByRole('button', { name: new RegExp(escapeRegExp(product.name)) })
       .click()
-    await page.locator('input[type=number]').nth(0).fill('3')
-    await page.locator('input[type=number]').nth(1).fill('30')
+    await page.getByRole('textbox', { name: 'Cantidad' }).fill('3')
+    await page.getByRole('textbox', { name: 'Costo unit.' }).fill('30')
 
     await page.getByRole('button', { name: 'Guardar Pedido' }).click()
     await expect(page).toHaveURL(/#\/orders$/)

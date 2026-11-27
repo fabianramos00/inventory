@@ -13,12 +13,15 @@ import ProductDropdown from '@/components/ProductDropdown/ProductDropdown'
 import CreateFormModal, { type FieldConfig } from '@/components/CreateFormModal/CreateFormModal'
 import ConfirmDeleteModal from '@/components/ConfirmDeleteModal/ConfirmDeleteModal'
 import InlineNotice from '@/components/InlineNotice/InlineNotice'
+import NumericInput from '@/components/NumericInput/NumericInput'
 import StockMeter from '@/components/StockMeter/StockMeter'
 import type { Product, FilterOption, CreateProductInput } from '@/types'
 import styles from '../formPage.module.css'
 import pageStyles from './ProductForm.module.css'
 
 type EntityType = 'material' | 'category' | 'brand' | 'measurementUnit'
+
+const NUMERIC_FIELD_CLASS = `${styles.inputField} ${styles.numeric}`
 
 const ENTITY_TITLES: Record<EntityType, string> = {
   category: 'Agregar Categoría',
@@ -543,11 +546,10 @@ export default function ProductForm() {
                 <dt className={isFormActive ? styles.fieldLabel : styles.specLabel}>Precio de venta</dt>
                 {isFormActive ? (
                   <dd className={styles.fieldValueFull}>
-                    <input
-                      type="number"
-                      className={`${styles.inputField} ${styles.mono} ${styles.numeric}`}
+                    <NumericInput
+                      variant="money"
+                      className={NUMERIC_FIELD_CLASS}
                       placeholder="0.00"
-                      step="0.01"
                       {...register('price', { valueAsNumber: true })}
                     />
                     {errors.price && <p className={styles.errorMessage}>{errors.price.message}</p>}
@@ -563,11 +565,10 @@ export default function ProductForm() {
                 <dt className={isFormActive ? styles.fieldLabel : styles.specLabel}>Costo</dt>
                 {isFormActive ? (
                   <dd className={styles.fieldValueFull}>
-                    <input
-                      type="number"
-                      className={`${styles.inputField} ${styles.mono} ${styles.numeric}`}
+                    <NumericInput
+                      variant="money"
+                      className={NUMERIC_FIELD_CLASS}
                       placeholder="0.00"
-                      step="0.01"
                       {...register('cost', { valueAsNumber: true })}
                     />
                     {errors.cost && <p className={styles.errorMessage}>{errors.cost.message}</p>}
@@ -590,9 +591,9 @@ export default function ProductForm() {
                 </dt>
                 {isFormActive ? (
                   <dd className={styles.fieldValueFull}>
-                    <input
-                      type="number"
-                      className={`${styles.inputField} ${styles.mono} ${styles.numeric}`}
+                    <NumericInput
+                      variant="integer"
+                      className={NUMERIC_FIELD_CLASS}
                       placeholder="0"
                       {...register('stock_quantity', { valueAsNumber: true })}
                     />
@@ -611,9 +612,9 @@ export default function ProductForm() {
                 <dt className={isFormActive ? styles.fieldLabel : styles.specLabel}>Cantidad mínima</dt>
                 {isFormActive ? (
                   <dd className={styles.fieldValueFull}>
-                    <input
-                      type="number"
-                      className={`${styles.inputField} ${styles.mono} ${styles.numeric}`}
+                    <NumericInput
+                      variant="integer"
+                      className={NUMERIC_FIELD_CLASS}
                       placeholder="0"
                       {...register('min_stock_quantity', { valueAsNumber: true })}
                     />

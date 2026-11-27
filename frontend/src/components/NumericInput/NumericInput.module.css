@@ -1,0 +1,7 @@
+/* Numeric fields always use the mono face. The doubled class outranks the
+   page field classes (`.inputField` sets `--font-sans`) without depending on
+   stylesheet order. */
+input.input {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}

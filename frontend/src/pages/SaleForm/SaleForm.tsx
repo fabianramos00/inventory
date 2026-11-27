@@ -15,6 +15,7 @@ import SearchSelect from '@/components/SearchSelect/SearchSelect'
 import Dropdown from '@/components/Dropdown/Dropdown'
 import SalePaymentModal from '@/components/SalePaymentModal/SalePaymentModal'
 import InlineNotice from '@/components/InlineNotice/InlineNotice'
+import NumericInput from '@/components/NumericInput/NumericInput'
 import DiscardChangesModal from './DiscardChangesModal'
 import { paymentStatusLabel, paymentStatusBadge, deliveryStatusLabel, deliveryStatusBadge, paymentMethodLabel } from '@/lib/constants'
 import { formatDate, formatDateTime, formatCurrency, safeNumber } from '@/lib/utils'
@@ -55,6 +56,10 @@ function paymentMethodName(method: string | null): string {
 function itemFieldPrefix(isCreateMode: boolean, item: SaleItemDraft): string {
   if (isCreateMode) return `create-item-${item.product_id}`
   return item.id ? `item-${item.id}` : `pending-${item.product_id}`
+}
+
+function fieldClass(error: unknown): string {
+  return `form-input${error ? ` ${styles.inputError}` : ''}`
 }
 
 function itemSubtotal(item: SaleItemDraft): number {
@@ -292,6 +297,10 @@ export default function SaleForm() {
     setItems(prev => prev.map(item => {
       if (item.product_id !== productId) return item
       if (field === 'quantity' && (isCreateMode || !item.id)) {
+        // Empty is valid while editing; the input restores the default on blur.
+        if (value.trim() === '') {
+          return { ...item, quantity: '', ...(isCreateMode && { delivered_quantity: '' }) }
+        }
         const limited = Math.min(parseFloat(value) || 0, item.product_stock)
         return {
           ...item,
@@ -425,11 +434,13 @@ export default function SaleForm() {
       return
     }
     for (const item of items) {
-      if (!item.quantity || Number(item.quantity) < 1) {
+      const quantity = Number(item.quantity)
+      if (!Number.isFinite(quantity) || quantity < 1) {
         document.getElementById(`${itemFieldPrefix(isCreateMode, item)}-quantity`)?.focus()
         return
       }
-      if (Number(item.delivered_quantity) > Number(item.quantity)) {
+      const delivered = Number(item.delivered_quantity)
+      if (!Number.isFinite(delivered) || delivered > quantity) {
         document.getElementById(`${itemFieldPrefix(isCreateMode, item)}-delivered`)?.focus()
         return
       }
@@ -748,10 +759,12 @@ export default function SaleForm() {
             ) : (
               <div className={styles.itemsList}>
                 {itemsEditable ? items.map(item => {
-                  const deliveredError = (isCreateMode || item.id) && Number(item.delivered_quantity) > Number(item.quantity)
+                  const delivered = Number(item.delivered_quantity)
+                  const quantity = Number(item.quantity)
+                  const deliveredError = (isCreateMode || item.id) && (!Number.isFinite(delivered) || delivered > quantity)
                     ? `máx. ${item.quantity}`
                     : null
-                  const quantityError = isCreateMode && Number(item.quantity) < 1 ? 'mín. 1' : null
+                  const quantityError = isCreateMode && !(quantity >= 1) ? 'mín. 1' : null
                   const isPending = !isCreateMode && !item.id
                   const fieldPrefix = itemFieldPrefix(isCreateMode, item)
                   return (
@@ -811,11 +824,10 @@ export default function SaleForm() {
                       <div className={styles.itemFieldsRowFour}>
                         <div className={styles.itemField}>
                           <label className={styles.itemFieldLabel} htmlFor={`${fieldPrefix}-quantity`}>Cantidad</label>
-                          <input
+                          <NumericInput
                             id={`${fieldPrefix}-quantity`}
-                            type="number"
-                            className={`form-input ${styles.mono} ${quantityError ? styles.inputError : ''}`}
-                            min={1}
+                            variant="quantity"
+                            className={fieldClass(quantityError)}
                             aria-invalid={quantityError ? true : undefined}
                             aria-describedby={quantityError ? `${fieldPrefix}-quantity-error` : undefined}
                             value={item.quantity}
@@ -827,11 +839,10 @@ export default function SaleForm() {
                         </div>
                         <div className={styles.itemField}>
                           <label className={styles.itemFieldLabel} htmlFor={`${fieldPrefix}-delivered`}>Cant. entregada</label>
-                          <input
+                          <NumericInput
                             id={`${fieldPrefix}-delivered`}
-                            type="number"
-                            className={`form-input ${styles.mono} ${deliveredError ? styles.inputError : ''}`}
-                            min={0}
+                            variant="integer"
+                            className={fieldClass(deliveredError)}
                             aria-invalid={deliveredError ? true : undefined}
                             aria-describedby={deliveredError ? `${fieldPrefix}-delivered-error` : undefined}
                             value={item.delivered_quantity}
@@ -843,12 +854,11 @@ export default function SaleForm() {
                         </div>
                         <div className={styles.itemField}>
                           <label className={styles.itemFieldLabel} htmlFor={`${fieldPrefix}-price`}>Precio unit.</label>
-                          <input
+                          <NumericInput
                             id={`${fieldPrefix}-price`}
-                            type="number"
-                            className={`form-input ${styles.mono}`}
-                            min={0}
-                            step="0.01"
+                            variant="money"
+                            fallback=""
+                            className="form-input"
                             placeholder={isCreateMode
                               ? item.product_default_price.toFixed(2)
                               : isPending ? (item.product_default_price > 0 ? String(item.product_default_price) : '0.00') : undefined}
@@ -1056,13 +1066,11 @@ export default function SaleForm() {
                   <div className={styles.fieldRowEditing}>
                     <dt className={styles.fieldLabel}>Monto pagado</dt>
                     <dd className={styles.fieldValueFull}>
-                      <input
+                      <NumericInput
                         id="create-amount-paid"
                         ref={amountPaidRef}
-                        type="number"
-                        className={`form-input ${styles.mono} ${amountPaidError ? styles.inputError : ''}`}
-                        min={0}
-                        step="0.01"
+                        variant="money"
+                        className={fieldClass(amountPaidError)}
                         placeholder="0.00"
                         aria-invalid={amountPaidError ? true : undefined}
                         aria-describedby={amountPaidError ? 'create-amount-paid-error' : undefined}

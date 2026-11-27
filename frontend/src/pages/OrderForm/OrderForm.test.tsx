@@ -173,6 +173,39 @@ describe('OrderForm wiring', () => {
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['dashboardSummary'] })
   })
 
+  it('selects on focus, normalizes on blur and restores the quantity default', async () => {
+    mocks.useOrder.mockReturnValue({ order: null, orderItems: [], isLoading: false, error: null })
+    renderOrderForm('/orders/create')
+    await chooseProvider()
+    await addProduct()
+
+    const quantity = document.getElementById('order-item-5-quantity') as HTMLInputElement
+    const cost = document.getElementById('order-item-5-cost') as HTMLInputElement
+
+    expect(quantity.value).toBe('1')
+    fireEvent.focus(quantity)
+    expect(quantity.selectionStart).toBe(0)
+    expect(quantity.selectionEnd).toBe(1)
+
+    fireEvent.change(quantity, { target: { value: '05' } })
+    fireEvent.blur(quantity)
+    expect(quantity.value).toBe('5')
+
+    fireEvent.change(cost, { target: { value: '10.00' } })
+    fireEvent.blur(cost)
+    expect(cost.value).toBe('10')
+
+    fireEvent.change(quantity, { target: { value: '' } })
+    fireEvent.blur(quantity)
+    expect(quantity.value).toBe('1')
+
+    fireEvent.click(screen.getByRole('button', { name: /Guardar Pedido/ }))
+    await waitFor(() => expect(mocks.createOrder).toHaveBeenCalledTimes(1))
+    expect(mocks.createOrder.mock.calls[0][0].items).toEqual([
+      { product_id: 5, quantity: 1, unit_cost: 10 },
+    ])
+  })
+
   it('sends the details update and refreshes stock when the order becomes received', async () => {
     mocks.updateOrder.mockResolvedValue({ data: order({ status: 'received' }) })
     const queryClient = renderOrderForm()

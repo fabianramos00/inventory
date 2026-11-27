@@ -10,6 +10,7 @@ import ConfirmDeleteModal from '@/components/ConfirmDeleteModal/ConfirmDeleteMod
 import CreateFormModal from '@/components/CreateFormModal/CreateFormModal'
 import SearchSelect from '@/components/SearchSelect/SearchSelect'
 import Dropdown from '@/components/Dropdown/Dropdown'
+import NumericInput from '@/components/NumericInput/NumericInput'
 import { orderStatusLabel, orderStatusBadge, orderPaymentStatusLabel, orderPaymentStatusBadge } from '@/lib/constants'
 import { formatDate, formatCurrency } from '@/lib/utils'
 import { getAPIErrorMessage } from '@/lib/apiError'
@@ -285,7 +286,8 @@ export default function OrderForm() {
       return
     }
     for (const item of items) {
-      if (!item.quantity || Number(item.quantity) < 1) {
+      const quantity = Number(item.quantity)
+      if (!Number.isFinite(quantity) || quantity < 1) {
         setValidationError('Todos los ítems deben tener una cantidad mayor a 0.')
         return
       }
@@ -492,22 +494,21 @@ export default function OrderForm() {
                     </div>
                     <div className={styles.itemFieldsRow}>
                       <div className={styles.itemField}>
-                        <label className={styles.itemFieldLabel}>Cantidad</label>
-                        <input
-                          type="number"
-                          className={`${styles.inputField} ${styles.mono}`}
-                          min={1}
+                        <label className={styles.itemFieldLabel} htmlFor={`order-item-${item.product_id}-quantity`}>Cantidad</label>
+                        <NumericInput
+                          id={`order-item-${item.product_id}-quantity`}
+                          variant="quantity"
+                          className={styles.inputField}
                           value={item.quantity}
                           onChange={e => updateItem(item.product_id, 'quantity', e.target.value)}
                         />
                       </div>
                       <div className={styles.itemField}>
-                        <label className={styles.itemFieldLabel}>Costo unit.</label>
-                        <input
-                          type="number"
-                          className={`${styles.inputField} ${styles.mono}`}
-                          min={0}
-                          step="0.01"
+                        <label className={styles.itemFieldLabel} htmlFor={`order-item-${item.product_id}-cost`}>Costo unit.</label>
+                        <NumericInput
+                          id={`order-item-${item.product_id}-cost`}
+                          variant="money"
+                          className={styles.inputField}
                           placeholder={isCreateMode ? '0.00' : undefined}
                           value={item.unit_cost}
                           onChange={e => updateItem(item.product_id, 'unit_cost', e.target.value)}

@@ -570,6 +570,42 @@ describe('SaleForm create payload', () => {
     expect((screen.getByRole('button', { name: /Guardar Venta/ }) as HTMLButtonElement).disabled).toBe(false)
   })
 
+  it('selects on focus, normalizes on blur and restores item defaults', async () => {
+    mocks.useSale.mockReturnValue({ sale: null, saleItems: [], isLoading: false, error: null })
+    renderSale('/sales/create')
+    await addProduct()
+
+    const quantity = document.getElementById('create-item-5-quantity') as HTMLInputElement
+    const delivered = document.getElementById('create-item-5-delivered') as HTMLInputElement
+    const price = document.getElementById('create-item-5-price') as HTMLInputElement
+    const amount = document.getElementById('create-amount-paid') as HTMLInputElement
+
+    expect(quantity.value).toBe('1')
+    fireEvent.focus(quantity)
+    expect(quantity.selectionStart).toBe(0)
+    expect(quantity.selectionEnd).toBe(1)
+
+    fireEvent.change(delivered, { target: { value: '03' } })
+    fireEvent.blur(delivered)
+    expect(delivered.value).toBe('3')
+
+    fireEvent.change(delivered, { target: { value: '' } })
+    fireEvent.blur(delivered)
+    expect(delivered.value).toBe('0')
+
+    fireEvent.change(price, { target: { value: '' } })
+    fireEvent.blur(price)
+    expect(price.value).toBe('')
+
+    fireEvent.change(amount, { target: { value: '05.50' } })
+    fireEvent.blur(amount)
+    expect(amount.value).toBe('5.5')
+
+    fireEvent.change(quantity, { target: { value: '' } })
+    fireEvent.blur(quantity)
+    expect(quantity.value).toBe('1')
+  })
+
   it('shows the empty-sale error inline and moves focus to the product search', () => {
     mocks.useSale.mockReturnValue({ sale: null, saleItems: [], isLoading: false, error: null })
     renderSale('/sales/create')

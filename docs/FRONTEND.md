@@ -437,6 +437,32 @@ change the payload, the validation or the derived `payment_status` badge.
   visible message is a defect.
 - Disable submit while saving; keep a single primary action per view.
 
+### Numeric inputs
+
+Money and quantity fields use
+[`NumericInput`](../frontend/src/components/NumericInput/NumericInput.tsx)
+instead of `type="number"`. Number inputs expose no selection range, so
+focus-select and caret control are unreliable, and they reject the es-CO
+comma.
+
+- `variant` (required) supplies the defaults: `money` → `inputMode="decimal"`,
+  `fallback="0"`; `integer` → `inputMode="numeric"`, `fallback="0"`;
+  `quantity` → `inputMode="numeric"`, `fallback="1"`. An explicit `fallback`
+  wins. Blur normalization lives in `src/lib/numeric.ts`.
+- The component applies its own mono/tabular base class, so call sites pass
+  only the page layout class (`.inputField`, `.form-input`, alignment).
+- Focus selects the whole value once, so typing replaces a leading `0`; a
+  later click into the focused field positions the caret normally.
+- The field may be empty while editing. On blur, leading zeros and trailing
+  decimal noise are trimmed. An empty field is restored to `fallback` when
+  given (`0` for required defaults, `1` for quantities) and stays empty when
+  the field is optional (for example `unit_price` with `fallback=""`).
+  `1.234,56` is read as `1234.56`: when a comma is present, dots are thousands
+  separators. The normalized value is re-emitted through `onChange`.
+- Integer fields do not truncate typed decimals; the existing zod or API
+  validation rejects them.
+- Validation rules and payload shapes are unchanged.
+
 ## Styling
 
 - Use `var(--token)` values; never raw hex values in components.

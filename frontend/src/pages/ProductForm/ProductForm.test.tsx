@@ -94,9 +94,15 @@ async function selectDropdown(label: string, option: string) {
   fireEvent.click(await screen.findByRole('option', { name: option }, { timeout: 2000 }))
 }
 
+function numericFields() {
+  const [price, cost] = screen.getAllByPlaceholderText('0.00') as HTMLInputElement[]
+  const [stock, minStock] = screen.getAllByPlaceholderText('0') as HTMLInputElement[]
+  return { price, cost, stock, minStock }
+}
+
 function fillCreateProduct() {
   fireEvent.change(screen.getByPlaceholderText('Nombre del producto'), { target: { value: 'Martillo' } })
-  const [price, cost, stock, minStock] = screen.getAllByRole('spinbutton')
+  const { price, cost, stock, minStock } = numericFields()
   fireEvent.change(price, { target: { value: '19.9' } })
   fireEvent.change(cost, { target: { value: '10' } })
   fireEvent.change(stock, { target: { value: '4' } })
@@ -261,7 +267,7 @@ describe('ProductForm', () => {
     fireEvent.change(screen.getByPlaceholderText('Nombre del producto'), { target: { value: 'a'.repeat(151) } })
     fireEvent.change(screen.getByDisplayValue('SKU-1'), { target: { value: 'b'.repeat(101) } })
     fireEvent.change(screen.getByPlaceholderText('ej: 10, 5.5, 12 x 5'), { target: { value: 'c'.repeat(21) } })
-    const [price, cost, stock, minStock] = screen.getAllByRole('spinbutton')
+    const { price, cost, stock, minStock } = numericFields()
     fireEvent.change(price, { target: { value: '0' } })
     fireEvent.change(cost, { target: { value: '-5' } })
     fireEvent.change(stock, { target: { value: '-1' } })
@@ -276,6 +282,41 @@ describe('ProductForm', () => {
     expect(screen.getByText('Cantidad no puede ser negativa')).toBeTruthy()
     expect(screen.getByText('Cantidad mínima no puede ser negativa')).toBeTruthy()
     expect(mocks.updateProduct).not.toHaveBeenCalled()
+  })
+
+  it('selects on focus, normalizes on blur and restores the zero default', async () => {
+    renderProductForm()
+
+    await screen.findByRole('heading', { name: 'Martillo' })
+    fireEvent.click(screen.getByRole('button', { name: 'Editar' }))
+
+    const { price, stock } = numericFields()
+    fireEvent.focus(price)
+    expect(price.selectionStart).toBe(0)
+    expect(price.selectionEnd).toBe(price.value.length)
+
+    fireEvent.change(price, { target: { value: '019.9' } })
+    fireEvent.blur(price)
+    expect(price.value).toBe('19.9')
+
+    fireEvent.change(stock, { target: { value: '' } })
+    fireEvent.blur(stock)
+    expect(stock.value).toBe('0')
+  })
+
+  it('does not truncate decimals typed into integer stock fields', async () => {
+    renderProductForm()
+
+    await screen.findByRole('heading', { name: 'Martillo' })
+    fireEvent.click(screen.getByRole('button', { name: 'Editar' }))
+
+    const { stock } = numericFields()
+    fireEvent.change(stock, { target: { value: '2.5' } })
+    fireEvent.blur(stock)
+    expect(stock.value).toBe('2.5')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar' }))
+    await waitFor(() => expect(mocks.updateProduct).not.toHaveBeenCalled())
   })
 
   it('shows an inline error and blocks an oversized size', async () => {

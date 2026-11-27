@@ -17,8 +17,9 @@ async function selectProductOption(page: Page, field: string, option: string) {
   await page.getByRole('option', { name: option, exact: true }).click()
 }
 
-async function fillNumberField(page: Page, index: number, value: string) {
-  await page.getByRole('spinbutton').nth(index).fill(value)
+async function fillNumberField(page: Page, label: string, value: string) {
+  const row = page.locator('dt').filter({ hasText: new RegExp(`^${label}$`) }).first().locator('..')
+  await row.getByRole('textbox').fill(value)
 }
 
 test.describe('Inventario (full stack)', () => {
@@ -64,10 +65,10 @@ test.describe('Inventario (full stack)', () => {
       await selectProductOption(page, 'Marca', catalog.brand.name)
       await selectProductOption(page, 'Material', catalog.material.name)
 
-      await fillNumberField(page, 0, '125.50')
-      await fillNumberField(page, 1, '80.25')
-      await fillNumberField(page, 2, '6')
-      await fillNumberField(page, 3, '2')
+      await fillNumberField(page, 'Precio de venta', '125.50')
+      await fillNumberField(page, 'Costo', '80.25')
+      await fillNumberField(page, 'Cantidad inicial', '6')
+      await fillNumberField(page, 'Cantidad mínima', '2')
 
       await page.getByRole('button', { name: 'Guardar Producto' }).click()
       await expect(page).toHaveURL(/#\/inventory$/)
@@ -119,7 +120,7 @@ test.describe('Inventario (full stack)', () => {
       await expect(page.getByRole('heading', { name: product.name })).toBeVisible()
       await page.getByRole('button', { name: 'Editar' }).click()
       await page.getByPlaceholder('Nombre del producto').fill(editedName)
-      await fillNumberField(page, 2, '3')
+      await fillNumberField(page, 'Stock actual', '3')
       await page.getByRole('button', { name: 'Guardar', exact: true }).click()
 
       await expect(page.getByRole('heading', { name: editedName })).toBeVisible()
