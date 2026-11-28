@@ -357,7 +357,6 @@ func loginToken(t *testing.T, base, email, password string) string {
 func startGoServer(t *testing.T, super seedUser, regular *seedUser) *side {
 	t.Helper()
 	cfg := &config.Config{
-		DBMode:             "sqlite",
 		SQLitePath:         filepath.Join(t.TempDir(), "contract.db"),
 		SecretKey:          strings.Repeat("p", 32),
 		AccessTokenMinutes: 30,

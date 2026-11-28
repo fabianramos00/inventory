@@ -24,6 +24,7 @@ export default defineConfig({
     'form-invalidation.spec.ts',
     'focus-ring.spec.ts',
     'motion.spec.ts',
+    'modal-spacing.spec.ts',
   ],
   globalSetup: './e2e/global-setup.ts',
   timeout: 60_000,

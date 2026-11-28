@@ -86,6 +86,8 @@ func TestProtectedRoutesRequireAuth(t *testing.T) {
 		{http.MethodPut, "/api/v1/sales/clients/1", map[string]any{"name": "Ana"}},
 		{http.MethodDelete, "/api/v1/sales/clients/1", nil},
 		{http.MethodPost, "/api/v1/sales/clients/1/payments", map[string]any{"amount": 10.00, "payment_method": "cash"}},
+		{http.MethodGet, "/api/v1/sales/clients/1/payments", nil},
+		{http.MethodGet, "/api/v1/sales/clients/1/payments/2", nil},
 		// Providers and supplier catalogs.
 		{http.MethodGet, "/api/v1/supply-chain/providers", nil},
 		{http.MethodPost, "/api/v1/supply-chain/providers", map[string]any{"name": "Provider"}},

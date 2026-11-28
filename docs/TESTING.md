@@ -50,6 +50,26 @@ suite before release. CI runs `make verify` plus one
 Every Go suite runs on a throwaway SQLite database under `t.TempDir()`; no
 external server or environment variable is required.
 
+### Verification tiers
+
+The full battery is a batch gate, not a per-tweak ritual; E2E is the expensive
+part and only earns its cost on flow changes. Match the check to the blast
+radius. The frontend tiers are owned by [FRONTEND.md](FRONTEND.md#verification-tiers) and
+mirrored here so the two documents agree:
+
+| Change | Required checks |
+|---|---|
+| Copy, CSS, class names, spacing, icons | `vitest run` on the touched test files, `tsc -b`, `eslint` on changed files. No build, no E2E. |
+| Component behavior (state, props, hooks) | Full `vitest run` + `tsc -b`. No E2E. |
+| Routes, flows, API contracts, data rendering | Full `vitest run` + `pnpm build` + the relevant E2E spec. |
+| Before commit (once per batch) | Full `vitest run` + `pnpm build` + full `pnpm test:e2e` + `git diff --check`. |
+
+From `frontend/`, the shorthand for those commands is `pnpm test` (Vitest),
+`pnpm lint` (ESLint), `pnpm build` (includes `tsc -b`), and `pnpm test:e2e`
+(Playwright). Go changes always keep the matching Go tier from the commands
+above; a frontend-only tier never substitutes for `go test ./...` when Go code
+moved.
+
 ## Go unit tests
 
 - Table-driven.
@@ -158,7 +178,7 @@ the suite never writes to the user's real database.
 `frontend/playwright.config.ts` lists the full-stack specs in `testMatch`. A
 new spec file that is not listed is never executed, so register it there.
 
-Layout regressions are covered by two specs:
+Layout regressions are covered by these specs:
 
 - `e2e/floating-menu.spec.ts` — at 1280×720 the last attribute dropdown of
   `/#/inventory/create` opens without growing the document
@@ -174,6 +194,14 @@ Layout regressions are covered by two specs:
   (`money-money-money-count`; «Valor del inventario» replaced
   «Pedidos pendientes», whose count lives only in the Pedidos card). Its
   unpaid seed sale carries a `client_id`, per the anonymous-debt invariant.
+- `e2e/modal-spacing.spec.ts` — the shared modal header contract holds for all
+  six modals (client payment, client payment detail, create, delete, sale
+  payment, discard changes): 12px padding below the header block, 20px margin
+  above the first content block, `align-items: flex-start`, and an 18px
+  line-height subline where the modal has one. The discard modal's
+  `#discard-changes-body` adds no extra top padding. The client payment modal
+  also fits the viewport at 1024×700 and 375×667: `overflow-y: auto` and its
+  bounding box stays between 0 and the viewport height.
 - `e2e/client-debt.spec.ts` — on `/#/clients/:id` a seeded unpaid sale shows
   `Saldo pendiente`; a partial client payment updates the header balance and
   the sale to `Parcial`; paying the rest yields `Sin deuda` and `Pagado`.
@@ -264,6 +292,15 @@ The runner:
 6. Writes `testdata/contract/report.md` on failure, including the request,
    path-level differences, and skipped fixtures.
 
+The harness compiles again after the PostgreSQL removal: `tests/contract`
+referenced the deleted `config.Config.DBMode` field and could not build under
+`-tags=contract`. The field was removed from the test harness only; no product
+code changed. The recorded 67/67 parity remains from the last live run and was
+not re-executed after this fix, so it must be treated as unverified until the
+suite runs against a disposable legacy instance. Compilation of the tagged
+harness was verified with `go vet -tags=contract ./tests/contract/`; the
+parity result itself was not re-recorded.
+
 ### Commands
 
 ```bash
@@ -346,6 +383,23 @@ parity matrix. Coverage:
   - Batch allocation oldest first (`created_at ASC, id ASC`), partial and full,
     one method per batch, authenticated creator, `remaining_debt`, and the
     response shape.
+  - One `client_payments` event per batch: `payment_id`, stored amount equal to
+    the sum of its allocations, and one linked `sale_payments` leg per affected
+    sale. Sale payment rows expose `client_payment_id` (null for opening,
+    per-sale, and pre-`00005` rows).
+  - Client payment history is paginated and ordered `id DESC`; detail returns
+    the event plus its allocations, and a payment id outside the client (or an
+    unknown id) is `404 Client payment not found`.
+  - `reference` (≤255) and `note` (≤1000) are trimmed and returned on create,
+    history, and detail; over-limit values are `422 VALIDATION_ERROR`; missing
+    or blank values are `null`. A rejected request writes no event and no leg.
+  - Both delete guards: a linked sale payment is `409
+    PAYMENT_LINKED_TO_CLIENT_PAYMENT`, and a sale with linked allocations is
+    `409 SALE_HAS_CLIENT_PAYMENTS`; rows, `amount_paid`, and stock are
+    unchanged. Unlinked payment and sale deletes still return `200`.
+  - The five documented reconciliation queries (unbalanced events, orphan
+    allocations, cross-client allocations, `sales.amount_paid` vs ledger, and
+    `clients.debt_amount` vs derived debt) return zero rows after the flows.
   - `404` unknown client; `422` no debt, zero/negative, overpayment, invalid
     method, more than two decimals, exponent/string/NaN/Inf/malformed amount,
     amount over the money ceiling, and more than 1,000 open sales.
@@ -354,6 +408,11 @@ parity matrix. Coverage:
   - A deliberately stale `clients.debt_amount` (too low or too high) never
     drives validation: the full payment still succeeds against the derived
     debt and an overpayment beyond the derived debt is rejected.
+- `internal/db/client_payments_migration_test.go` proves migration `00005` on a
+  fresh database: goose records version 5, both indexes and all six
+  append-only/allocation triggers exist, and `PRAGMA foreign_key_check` is
+  clean. An up→down→up round-trip keeps every `sale_payments` id and amount and
+  drops only the event grouping (no backfill).
 - `internal/adapters/outbound/persistence/client_debt_contract_test.go` runs
   `Lock`, `SetClientDebt`, `DebtSum`, and limited `DebtorSales`, including
   integer-cents storage, derived sums, debtor
