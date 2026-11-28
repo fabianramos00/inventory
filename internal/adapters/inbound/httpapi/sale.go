@@ -67,13 +67,14 @@ type saleResponse struct {
 }
 
 type salePaymentResponse struct {
-	ID            int64         `json:"id"`
-	SaleID        int64         `json:"sale_id"`
-	Amount        moneyJSON     `json:"amount"`
-	PaymentMethod *string       `json:"payment_method"`
-	CreatedAt     string        `json:"created_at"`
-	CreatedByID   *int64        `json:"created_by_id"`
-	CreatedBy     *userResponse `json:"created_by"`
+	ID              int64         `json:"id"`
+	SaleID          int64         `json:"sale_id"`
+	Amount          moneyJSON     `json:"amount"`
+	PaymentMethod   *string       `json:"payment_method"`
+	CreatedAt       string        `json:"created_at"`
+	CreatedByID     *int64        `json:"created_by_id"`
+	CreatedBy       *userResponse `json:"created_by"`
+	ClientPaymentID *int64        `json:"client_payment_id"`
 }
 
 type saleItemResponse struct {
@@ -482,6 +483,10 @@ func (h *SaleHandler) writeSaleError(w http.ResponseWriter, r *http.Request, err
 		writeError(w, http.StatusNotFound, "Sale not found", "")
 	case errors.Is(err, domain.ErrConflict):
 		writeError(w, http.StatusBadRequest, "Product already exists in this sale.", "UNIQUE_VIOLATION")
+	case errors.Is(err, domain.ErrPaymentLinkedToClientPayment):
+		writeError(w, http.StatusConflict, "Sale payment belongs to a client payment", "PAYMENT_LINKED_TO_CLIENT_PAYMENT")
+	case errors.Is(err, domain.ErrSaleHasClientPayments):
+		writeError(w, http.StatusConflict, "Sale has client payments", "SALE_HAS_CLIENT_PAYMENTS")
 	case errors.Is(err, domain.ErrForeignKeyViolation):
 		writeError(w, http.StatusBadRequest, "A referenced record does not exist.", "FOREIGN_KEY_VIOLATION")
 	case errors.Is(err, domain.ErrValidation):
@@ -521,12 +526,13 @@ func newSaleResponse(sale *domain.Sale) saleResponse {
 
 func newSalePaymentResponse(payment *domain.SalePayment) salePaymentResponse {
 	response := salePaymentResponse{
-		ID:            payment.ID,
-		SaleID:        payment.SaleID,
-		Amount:        moneyJSON(payment.Amount),
-		PaymentMethod: payment.PaymentMethod,
-		CreatedAt:     payment.CreatedAt.UTC().Format(time.RFC3339),
-		CreatedByID:   payment.CreatedByID,
+		ID:              payment.ID,
+		SaleID:          payment.SaleID,
+		Amount:          moneyJSON(payment.Amount),
+		PaymentMethod:   payment.PaymentMethod,
+		CreatedAt:       payment.CreatedAt.UTC().Format(time.RFC3339),
+		CreatedByID:     payment.CreatedByID,
+		ClientPaymentID: payment.ClientPaymentID,
 	}
 	if payment.CreatedBy != nil {
 		response.CreatedBy = newUserResponse(payment.CreatedBy)

@@ -29,10 +29,32 @@ type siClient struct {
 }
 
 type siClientPayment struct {
+	PaymentID     int64        `json:"payment_id"`
 	ClientID      int64        `json:"client_id"`
 	Amount        json.Number  `json:"amount"`
+	Reference     *string      `json:"reference"`
+	Note          *string      `json:"note"`
 	RemainingDebt json.Number  `json:"remaining_debt"`
 	Allocations   []siAllocate `json:"allocations"`
+}
+
+type siClientPaymentHistory struct {
+	ID              int64       `json:"id"`
+	ClientID        int64       `json:"client_id"`
+	Amount          json.Number `json:"amount"`
+	PaymentMethod   string      `json:"payment_method"`
+	PaidAt          string      `json:"paid_at"`
+	Reference       *string     `json:"reference"`
+	Note            *string     `json:"note"`
+	CreatedAt       string      `json:"created_at"`
+	CreatedByID     int64       `json:"created_by_id"`
+	CreatedBy       *authUser   `json:"created_by"`
+	AllocationCount int         `json:"allocation_count"`
+}
+
+type siClientPaymentDetail struct {
+	siClientPaymentHistory
+	Allocations []siPayment `json:"allocations"`
 }
 
 type siAllocate struct {
@@ -464,4 +486,402 @@ func TestClientBatchPaymentCapsOpenSales(t *testing.T) {
 		t.Fatalf("sale_payments after over-cap amount = %d, want 0", got)
 	}
 	assertClientDebt(t, b, client.ID, "1001.00")
+}
+
+func TestClientPaymentCreatesOneEventWithAllocations(t *testing.T) {
+	b := newSISQLiteBackend(t)
+	newer := createSiDebtSale(t, b, b.clientID, decimal.RequireFromString("50.00"), 1)
+	older := createSiDebtSale(t, b, b.clientID, decimal.RequireFromString("100.00"), 1)
+	olderAt := gormstore.Timestamp(time.Date(2026, time.January, 1, 10, 0, 0, 0, time.UTC))
+	newerAt := gormstore.Timestamp(time.Date(2026, time.January, 2, 10, 0, 0, 0, time.UTC))
+	if err := b.gorm.Exec("UPDATE sales SET created_at = ? WHERE id = ?", olderAt, older.ID).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := b.gorm.Exec("UPDATE sales SET created_at = ? WHERE id = ?", newerAt, newer.ID).Error; err != nil {
+		t.Fatal(err)
+	}
+
+	status, raw := clientPayment(t, b, b.clientID, 120.00, domain.PaymentMethodCash)
+	if status != http.StatusOK {
+		t.Fatalf("batch payment status = %d body = %s", status, raw)
+	}
+	result := siDecode[siClientPayment](t, raw)
+	if result.PaymentID == 0 {
+		t.Fatalf("payment_id = 0, want a stored event id; body = %s", raw)
+	}
+	if len(result.Allocations) != 2 {
+		t.Fatalf("allocations = %+v, want two", result.Allocations)
+	}
+
+	var (
+		parents int
+		amount  int64
+		method  string
+		creator int64
+	)
+	if err := b.gorm.Raw(
+		`SELECT COUNT(*), COALESCE(MAX(amount), 0), COALESCE(MAX(payment_method), ''), COALESCE(MAX(created_by_id), 0)
+		 FROM client_payments WHERE id = ? AND client_id = ?`,
+		result.PaymentID, b.clientID,
+	).Row().Scan(&parents, &amount, &method, &creator); err != nil {
+		t.Fatal(err)
+	}
+	if parents != 1 || amount != 12000 || method != "CASH" || creator != b.userID {
+		t.Fatalf("parent = %d/%d/%s/%d, want 1/12000/CASH/%d", parents, amount, method, creator, b.userID)
+	}
+
+	var (
+		legs  int
+		total int64
+	)
+	if err := b.gorm.Raw(
+		`SELECT COUNT(*), COALESCE(SUM(amount), 0) FROM sale_payments WHERE client_payment_id = ?`,
+		result.PaymentID,
+	).Row().Scan(&legs, &total); err != nil {
+		t.Fatal(err)
+	}
+	if legs != 2 || total != 12000 {
+		t.Fatalf("allocations = %d rows / %d cents, want 2 / 12000", legs, total)
+	}
+
+	status, raw = b.request(t, http.MethodGet, "/api/v1/sales/"+itoa(older.ID)+"/payments", nil)
+	if status != http.StatusOK {
+		t.Fatalf("sale payments status = %d body = %s", status, raw)
+	}
+	for _, payment := range siDecode[siList[siPayment]](t, raw).Items {
+		if payment.ClientPaymentID == nil || *payment.ClientPaymentID != result.PaymentID {
+			t.Fatalf("sale payment %+v does not expose the parent event", payment)
+		}
+	}
+
+	status, raw = b.request(t, http.MethodGet, "/api/v1/sales/clients/"+itoa(b.clientID)+"/payments", nil)
+	if status != http.StatusOK {
+		t.Fatalf("history status = %d body = %s", status, raw)
+	}
+	history := siDecode[siList[siClientPaymentHistory]](t, raw)
+	if len(history.Items) != 1 {
+		t.Fatalf("history items = %d, want 1", len(history.Items))
+	}
+	item := history.Items[0]
+	if item.ID != result.PaymentID || item.ClientID != b.clientID || item.AllocationCount != 2 {
+		t.Fatalf("history item = %+v", item)
+	}
+	if item.PaymentMethod != domain.PaymentMethodCash || item.CreatedBy == nil || item.CreatedBy.ID != b.userID {
+		t.Fatalf("history method/creator = %+v", item)
+	}
+	if _, err := time.Parse(time.RFC3339, item.PaidAt); err != nil {
+		t.Fatalf("paid_at = %q: %v", item.PaidAt, err)
+	}
+
+	status, raw = b.request(t, http.MethodGet, "/api/v1/sales/clients/"+itoa(b.clientID)+"/payments/"+itoa(result.PaymentID), nil)
+	if status != http.StatusOK {
+		t.Fatalf("detail status = %d body = %s", status, raw)
+	}
+	detail := siDecode[siClientPaymentDetail](t, raw)
+	if detail.ID != result.PaymentID || len(detail.Allocations) != 2 {
+		t.Fatalf("detail = %+v", detail)
+	}
+	for _, allocation := range detail.Allocations {
+		if allocation.ClientPaymentID == nil || *allocation.ClientPaymentID != result.PaymentID {
+			t.Fatalf("detail allocation = %+v", allocation)
+		}
+	}
+
+	assertReconciled(t, b)
+}
+
+func TestClientPaymentHistoryAuthAndPagination(t *testing.T) {
+	b := newSISQLiteBackend(t)
+	for i := 0; i < 3; i++ {
+		createSiDebtSale(t, b, b.clientID, decimal.RequireFromString("10.00"), 1)
+		if status, raw := clientPayment(t, b, b.clientID, 10.00, domain.PaymentMethodCash); status != http.StatusOK {
+			t.Fatalf("payment %d status = %d body = %s", i, status, raw)
+		}
+	}
+
+	path := "/api/v1/sales/clients/" + itoa(b.clientID) + "/payments"
+	if status, raw := doRequest(t, b.server, http.MethodGet, path, nil, nil); status != http.StatusUnauthorized {
+		t.Fatalf("unauthenticated history status = %d body = %s, want 401", status, raw)
+	}
+	if status, raw := doRequest(t, b.server, http.MethodGet, path+"?limit=2", nil, &b.token); status != http.StatusOK {
+		t.Fatalf("history page 1 status = %d body = %s", status, raw)
+	} else {
+		page := siDecode[siList[siClientPaymentHistory]](t, raw)
+		if len(page.Items) != 2 || !page.HasNext || page.Limit != 2 {
+			t.Fatalf("page 1 = %+v", page)
+		}
+		if page.Items[0].ID <= page.Items[1].ID {
+			t.Fatalf("history not ordered id DESC: %+v", page.Items)
+		}
+	}
+	if status, raw := doRequest(t, b.server, http.MethodGet, path+"?limit=2&skip=2", nil, &b.token); status != http.StatusOK {
+		t.Fatalf("history page 2 status = %d body = %s", status, raw)
+	} else {
+		page := siDecode[siList[siClientPaymentHistory]](t, raw)
+		if len(page.Items) != 1 || page.HasNext {
+			t.Fatalf("page 2 = %+v", page)
+		}
+	}
+
+	if status, raw := doRequest(t, b.server, http.MethodGet, "/api/v1/sales/clients/999999/payments", nil, &b.token); status != http.StatusNotFound {
+		t.Fatalf("unknown client history status = %d body = %s, want 404", status, raw)
+	}
+}
+
+func TestClientPaymentDetailRejectsPaymentOutsideClient(t *testing.T) {
+	b := newSISQLiteBackend(t)
+	createSiDebtSale(t, b, b.clientID, decimal.RequireFromString("50.00"), 1)
+	status, raw := clientPayment(t, b, b.clientID, 10.00, domain.PaymentMethodCash)
+	if status != http.StatusOK {
+		t.Fatalf("batch payment status = %d body = %s", status, raw)
+	}
+	event := siDecode[siClientPayment](t, raw)
+
+	other := createSiClient(t, b, "Otro Cliente")
+
+	for _, path := range []string{
+		"/api/v1/sales/clients/" + itoa(other.ID) + "/payments/" + itoa(event.PaymentID),
+		"/api/v1/sales/clients/" + itoa(b.clientID) + "/payments/999999",
+	} {
+		status, raw := b.request(t, http.MethodGet, path, nil)
+		if status != http.StatusNotFound {
+			t.Fatalf("%s status = %d body = %s, want 404", path, status, raw)
+		}
+		if !strings.Contains(string(raw), "Client payment not found") {
+			t.Fatalf("%s body = %s, want Client payment not found", path, raw)
+		}
+	}
+}
+
+func TestClientPaymentDeleteGuards(t *testing.T) {
+	b := newSISQLiteBackend(t)
+	sale := createSiDebtSale(t, b, b.clientID, decimal.RequireFromString("50.00"), 1)
+	stockBefore := b.stock(t, b.productIDs[2])
+
+	status, raw := clientPayment(t, b, b.clientID, 10.00, domain.PaymentMethodCash)
+	if status != http.StatusOK {
+		t.Fatalf("batch payment status = %d body = %s", status, raw)
+	}
+	event := siDecode[siClientPayment](t, raw)
+
+	status, raw = b.request(t, http.MethodGet, "/api/v1/sales/"+itoa(sale.ID)+"/payments", nil)
+	if status != http.StatusOK {
+		t.Fatalf("sale payments status = %d body = %s", status, raw)
+	}
+	var linkedID int64
+	for _, payment := range siDecode[siList[siPayment]](t, raw).Items {
+		if payment.ClientPaymentID != nil && *payment.ClientPaymentID == event.PaymentID {
+			linkedID = payment.ID
+		}
+	}
+	if linkedID == 0 {
+		t.Fatal("linked sale payment not found")
+	}
+	before := clientPaymentCount(t, b, b.clientID)
+
+	status, raw = b.request(t, http.MethodDelete, "/api/v1/sales/"+itoa(sale.ID)+"/payments/"+itoa(linkedID), nil)
+	if status != http.StatusConflict {
+		t.Fatalf("linked payment delete status = %d body = %s, want 409", status, raw)
+	}
+	if !strings.Contains(string(raw), "PAYMENT_LINKED_TO_CLIENT_PAYMENT") {
+		t.Fatalf("linked payment delete body = %s", raw)
+	}
+	if after := clientPaymentCount(t, b, b.clientID); after != before {
+		t.Fatalf("sale_payments after blocked delete = %d, want %d", after, before)
+	}
+	if got := siScalarInt(t, b, "SELECT COUNT(*) FROM client_payments WHERE id = "+itoa(event.PaymentID)); got != 1 {
+		t.Fatalf("client_payments after blocked delete = %d, want 1", got)
+	}
+
+	status, raw = b.request(t, http.MethodDelete, "/api/v1/sales/"+itoa(sale.ID), nil)
+	if status != http.StatusConflict {
+		t.Fatalf("sale delete status = %d body = %s, want 409", status, raw)
+	}
+	if !strings.Contains(string(raw), "SALE_HAS_CLIENT_PAYMENTS") {
+		t.Fatalf("sale delete body = %s", raw)
+	}
+	if got := b.stock(t, b.productIDs[2]); got != stockBefore {
+		t.Fatalf("stock after blocked sale delete = %d, want %d", got, stockBefore)
+	}
+	if got := siScalarInt(t, b, "SELECT COUNT(*) FROM sales WHERE id = "+itoa(sale.ID)); got != 1 {
+		t.Fatalf("sale rows after blocked delete = %d, want 1", got)
+	}
+
+	if got := siScalarInt(t, b, "SELECT COUNT(*) FROM sale_payments WHERE sale_id = "+itoa(sale.ID)); got == 0 {
+		t.Fatalf("sale_payments after blocked sale delete = %d, want the linked legs intact", got)
+	}
+
+	status, raw = b.request(t, http.MethodPost, "/api/v1/sales/"+itoa(sale.ID)+"/payments", map[string]any{
+		"amount": 5.00, "payment_method": domain.PaymentMethodCash,
+	})
+	if status != http.StatusOK {
+		t.Fatalf("per-sale payment status = %d body = %s", status, raw)
+	}
+	status, raw = b.request(t, http.MethodGet, "/api/v1/sales/"+itoa(sale.ID)+"/payments", nil)
+	if status != http.StatusOK {
+		t.Fatalf("sale payments status = %d body = %s", status, raw)
+	}
+	var unlinkedID int64
+	for _, payment := range siDecode[siList[siPayment]](t, raw).Items {
+		if payment.ClientPaymentID == nil {
+			unlinkedID = payment.ID
+		}
+	}
+	if unlinkedID == 0 {
+		t.Fatal("unlinked sale payment not found")
+	}
+	status, raw = b.request(t, http.MethodDelete, "/api/v1/sales/"+itoa(sale.ID)+"/payments/"+itoa(unlinkedID), nil)
+	if status != http.StatusOK {
+		t.Fatalf("unlinked payment delete status = %d body = %s, want 200", status, raw)
+	}
+	if got := siScalarInt(t, b, "SELECT COUNT(*) FROM sale_payments WHERE id = "+itoa(unlinkedID)); got != 0 {
+		t.Fatalf("unlinked payment rows after delete = %d, want 0", got)
+	}
+
+	assertReconciled(t, b)
+}
+
+func assertReconciled(t *testing.T, b *siBackend) {
+	t.Helper()
+	queries := []string{
+		`SELECT COUNT(*) FROM client_payments cp WHERE cp.amount != (
+			SELECT COALESCE(SUM(sp.amount), 0) FROM sale_payments sp WHERE sp.client_payment_id = cp.id)`,
+		`SELECT COUNT(*) FROM sale_payments sp
+		 LEFT JOIN client_payments p ON p.id = sp.client_payment_id
+		 WHERE sp.client_payment_id IS NOT NULL AND p.id IS NULL`,
+		`SELECT COUNT(*) FROM sale_payments sp
+		 JOIN sales s ON s.id = sp.sale_id
+		 JOIN client_payments p ON p.id = sp.client_payment_id
+		 WHERE s.client_id IS NOT p.client_id`,
+		`SELECT COUNT(*) FROM (
+			SELECT s.id FROM sales s
+			LEFT JOIN sale_payments sp ON sp.sale_id = s.id
+			GROUP BY s.id
+			HAVING COALESCE(SUM(sp.amount), 0) != s.amount_paid)`,
+		`SELECT COUNT(*) FROM (
+			SELECT c.id FROM clients c
+			LEFT JOIN sales s ON s.client_id = c.id
+			GROUP BY c.id
+			HAVING COALESCE(SUM(CASE WHEN s.total_amount - s.amount_paid > 0
+				THEN s.total_amount - s.amount_paid ELSE 0 END), 0) != c.debt_amount)`,
+	}
+	for i, query := range queries {
+		if got := siScalarInt(t, b, query); got != 0 {
+			t.Fatalf("reconciliation query %d returned %d rows, want 0", i+1, got)
+		}
+	}
+}
+
+func TestClientPaymentReferenceAndNote(t *testing.T) {
+	b := newSISQLiteBackend(t)
+	createSiDebtSale(t, b, b.clientID, decimal.RequireFromString("50.00"), 1)
+
+	status, raw := b.request(t, http.MethodPost, "/api/v1/sales/clients/"+itoa(b.clientID)+"/payments", map[string]any{
+		"amount":         10.00,
+		"payment_method": domain.PaymentMethodCash,
+		"reference":      "  Transferencia 8891  ",
+		"note":           "  Pago parcial  ",
+	})
+	if status != http.StatusOK {
+		t.Fatalf("payment status = %d body = %s", status, raw)
+	}
+	created := siDecode[siClientPayment](t, raw)
+	if created.Reference == nil || *created.Reference != "Transferencia 8891" {
+		t.Fatalf("create reference = %v, want trimmed", created.Reference)
+	}
+	if created.Note == nil || *created.Note != "Pago parcial" {
+		t.Fatalf("create note = %v, want trimmed", created.Note)
+	}
+
+	status, raw = b.request(t, http.MethodGet, "/api/v1/sales/clients/"+itoa(b.clientID)+"/payments", nil)
+	if status != http.StatusOK {
+		t.Fatalf("history status = %d body = %s", status, raw)
+	}
+	history := siDecode[siList[siClientPaymentHistory]](t, raw)
+	if len(history.Items) != 1 || history.Items[0].Reference == nil || *history.Items[0].Reference != "Transferencia 8891" {
+		t.Fatalf("history reference = %+v", history.Items)
+	}
+	if history.Items[0].Note == nil || *history.Items[0].Note != "Pago parcial" {
+		t.Fatalf("history note = %+v", history.Items[0])
+	}
+
+	status, raw = b.request(t, http.MethodGet, "/api/v1/sales/clients/"+itoa(b.clientID)+"/payments/"+itoa(created.PaymentID), nil)
+	if status != http.StatusOK {
+		t.Fatalf("detail status = %d body = %s", status, raw)
+	}
+	detail := siDecode[siClientPaymentDetail](t, raw)
+	if detail.Reference == nil || *detail.Reference != "Transferencia 8891" || detail.Note == nil || *detail.Note != "Pago parcial" {
+		t.Fatalf("detail reference/note = %v/%v", detail.Reference, detail.Note)
+	}
+
+	status, raw = clientPayment(t, b, b.clientID, 10.00, domain.PaymentMethodCash)
+	if status != http.StatusOK {
+		t.Fatalf("default payment status = %d body = %s", status, raw)
+	}
+	without := siDecode[siClientPayment](t, raw)
+	if without.Reference != nil || without.Note != nil {
+		t.Fatalf("default reference/note = %v/%v, want null", without.Reference, without.Note)
+	}
+
+	status, raw = b.request(t, http.MethodPost, "/api/v1/sales/clients/"+itoa(b.clientID)+"/payments", map[string]any{
+		"amount":         10.00,
+		"payment_method": domain.PaymentMethodCash,
+		"reference":      "   ",
+		"note":           "",
+	})
+	if status != http.StatusOK {
+		t.Fatalf("blank payment status = %d body = %s", status, raw)
+	}
+	blank := siDecode[siClientPayment](t, raw)
+	if blank.Reference != nil || blank.Note != nil {
+		t.Fatalf("blank reference/note = %v/%v, want null", blank.Reference, blank.Note)
+	}
+}
+
+func TestClientPaymentReferenceAndNoteLimits(t *testing.T) {
+	b := newSISQLiteBackend(t)
+	createSiDebtSale(t, b, b.clientID, decimal.RequireFromString("100.00"), 1)
+
+	status, raw := b.request(t, http.MethodPost, "/api/v1/sales/clients/"+itoa(b.clientID)+"/payments", map[string]any{
+		"amount":         10.00,
+		"payment_method": domain.PaymentMethodCash,
+		"reference":      strings.Repeat("x", 255),
+		"note":           strings.Repeat("y", 1000),
+	})
+	if status != http.StatusOK {
+		t.Fatalf("at-limit payment status = %d body = %s", status, raw)
+	}
+
+	for _, tc := range []struct {
+		name  string
+		field string
+		value string
+		want  string
+	}{
+		{"reference over limit", "reference", strings.Repeat("x", 256), "reference must be at most 255 characters"},
+		{"note over limit", "note", strings.Repeat("y", 1001), "note must be at most 1000 characters"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			before := siScalarInt(t, b, "SELECT COUNT(*) FROM client_payments WHERE client_id = "+itoa(b.clientID))
+			legsBefore := siScalarInt(t, b, "SELECT COUNT(*) FROM sale_payments")
+			body := map[string]any{
+				"amount":         10.00,
+				"payment_method": domain.PaymentMethodCash,
+				tc.field:         tc.value,
+			}
+			status, raw := b.request(t, http.MethodPost, "/api/v1/sales/clients/"+itoa(b.clientID)+"/payments", body)
+			if status != http.StatusUnprocessableEntity {
+				t.Fatalf("status = %d body = %s, want 422", status, raw)
+			}
+			if !strings.Contains(string(raw), tc.want) || !strings.Contains(string(raw), "VALIDATION_ERROR") {
+				t.Fatalf("body = %s, want %q and VALIDATION_ERROR", raw, tc.want)
+			}
+			if after := siScalarInt(t, b, "SELECT COUNT(*) FROM client_payments WHERE client_id = "+itoa(b.clientID)); after != before {
+				t.Fatalf("client_payments after rejected payment = %d, want %d", after, before)
+			}
+			if legsAfter := siScalarInt(t, b, "SELECT COUNT(*) FROM sale_payments"); legsAfter != legsBefore {
+				t.Fatalf("sale_payments after rejected payment = %d, want %d", legsAfter, legsBefore)
+			}
+		})
+	}
 }

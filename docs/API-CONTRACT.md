@@ -224,13 +224,15 @@ is `422`. Product `price` and `cost` round half away from zero to two decimals.
 | GET | `/sales/clients/{id}` | |
 | PUT | `/sales/clients/{id}` | Partial |
 | DELETE | `/sales/clients/{id}` | |
-| POST | `/sales/clients/{id}/payments` | `amount`, `payment_method`; allocates oldest sale first |
+| POST | `/sales/clients/{id}/payments` | `amount`, `payment_method`; allocates oldest sale first and stores one payment event |
+| GET | `/sales/clients/{id}/payments` | `skip`, `limit`; history ordered `id DESC` |
+| GET | `/sales/clients/{id}/payments/{payment_id}` | Payment detail with allocations |
 | GET | `/sales` | `skip`, `limit`, `user_id`, `client_id`, `no_client`, `start_date`, `end_date`, `payment_status`, `delivery_status`, `payment_method` |
 | POST | `/sales` | `payment_method?`, `amount_paid`, `client_id?`, `items[]` |
 | GET | `/sales/stats` | `unpaid_count`, `undelivered_count`, `total_amount_sum`, `amount_paid_sum` |
 | GET | `/sales/{id}` | |
 | PUT | `/sales/{id}` | `client_id?` only |
-| DELETE | `/sales/{id}` | Restores stock and cascades payments |
+| DELETE | `/sales/{id}` | Restores stock and cascades payments; `409` while a payment is linked to a client payment event |
 | GET | `/sales/{id}/items` | `skip`, `limit` |
 | POST | `/sales/{id}/items` | `product_id`, `quantity`, `delivered_quantity?`, `unit_price?` |
 | PUT | `/sales/{id}/items/{item_id}` | Partial |
@@ -395,9 +397,14 @@ Payment item:
     "email": "ana@example.com",
     "is_active": true,
     "is_superuser": false
-  }
+  },
+  "client_payment_id": null
 }
 ```
+
+- `client_payment_id` is the parent `client_payments` event for a client-level
+  batch allocation. It is `null` for the opening payment, per-sale payments,
+  and rows written before migration `00005`.
 
 - `GET /sales/{id}/payments` returns the standard paginated shape ordered
   `id DESC`; `limit` defaults to 100 and is capped at 200. Missing sale is
@@ -407,11 +414,16 @@ Payment item:
   A paid sale or overpayment is `422`; missing sale is `404 Sale not found`.
 - A successful insert or delete recomputes `amount_paid`,
   `payment_status`, and `debt_amount`, and returns the updated sale.
-- `DELETE /sales/{id}/payments/{payment_id}` hard-deletes the row. A missing
-  sale or payment is `404` (`Sale not found` / `Sale payment not found`).
+- `DELETE /sales/{id}/payments/{payment_id}` hard-deletes the row when it is
+  not linked to a client payment. A missing sale or payment is `404`
+  (`Sale not found` / `Sale payment not found`). A row whose
+  `client_payment_id` is not null is `409` with code
+  `PAYMENT_LINKED_TO_CLIENT_PAYMENT`; nothing is written.
 - `payment_method` is nullable only for backfilled legacy rows whose old sale
   method was null.
-- Deleting a sale cascades its payments.
+- Deleting a sale cascades its payments, except that a sale with any linked
+  client payment allocation is `409 SALE_HAS_CLIENT_PAYMENTS` before stock is
+  restored or rows change.
 
 Deliberate divergence from the legacy API: overpayment is now rejected on
 sale creation and new payments, and `amount_paid`/`payment_method` are no
@@ -425,15 +437,23 @@ longer editable on `PUT /sales/{id}`. See
 Request:
 
 ```json
-{ "amount": 150.0, "payment_method": "cash" }
+{
+  "amount": 150.0,
+  "payment_method": "cash",
+  "reference": "Transferencia 8891",
+  "note": "Pago parcial"
+}
 ```
 
 Response `200`:
 
 ```json
 {
+  "payment_id": 7,
   "client_id": 12,
   "amount": 150.0,
+  "reference": "Transferencia 8891",
+  "note": "Pago parcial",
   "remaining_debt": 350.0,
   "allocations": [
     { "sale_id": 41, "amount": 100.0 },
@@ -454,14 +474,60 @@ Response `200`:
   affected sale with the authenticated user, each sale is recomputed from its
   ledger, and the client cache is recomputed once. Everything runs in one
   transaction with no partial writes.
+- The whole batch is stored as one `client_payments` event whose `amount`
+  equals the sum of its allocations. `payment_id` is its identity. The event
+  and its linked allocations are append-only: `POST` is the only write path.
+  `paid_at` is set from the same server UTC instant as `created_at`.
+- `reference` (maximum 255 characters) and `note` (maximum 1000 characters)
+  are optional. Values are trimmed; an empty or whitespace-only value is
+  stored and returned as `null`. Missing fields are `null`. An over-limit
+  value is `422 VALIDATION_ERROR` with a generic field message; nothing is
+  written. The error contains no amount or client data.
 - A batch that would affect more than 1,000 open sales is `422` with no writes.
 - Missing client: `404 Client not found`. No debt, zero/negative amount,
   amount above debt, more than two decimals, invalid/exponent/NaN/Inf amount,
   amount above the money ceiling, more than 1,000 affected sales, invalid
   method, or a malformed body: `422 VALIDATION_ERROR`. Missing or invalid
   token: `401`.
-- Per-sale payment remains `POST /sales/{id}/payments`; this endpoint is the
-  only batch form and has no batch history table or idempotency key in v1.
+- Per-sale payment remains `POST /sales/{id}/payments`; it keeps
+  `client_payment_id = null`. This endpoint has no idempotency key in v1.
+
+`GET /api/v1/sales/clients/{id}/payments` returns the standard paginated shape
+ordered `id DESC`; `limit` defaults to 100 and is capped at 200. Missing client
+is `404 Client not found`.
+
+History item:
+
+```json
+{
+  "id": 7,
+  "client_id": 12,
+  "amount": 150.0,
+  "payment_method": "cash",
+  "paid_at": "2026-11-27T15:04:05Z",
+  "reference": null,
+  "note": null,
+  "created_at": "2026-11-27T15:04:05Z",
+  "created_by_id": 2,
+  "created_by": {
+    "id": 2,
+    "full_name": "Ana Pérez",
+    "email": "ana@example.com",
+    "is_active": true,
+    "is_superuser": false
+  },
+  "allocation_count": 2
+}
+```
+
+`GET /api/v1/sales/clients/{id}/payments/{payment_id}` returns the same fields
+plus `allocations` as an array of the sale payment item shape (including
+`client_payment_id`). A payment id outside the client is
+`404 Client payment not found`.
+
+Deleting a client payment event is not exposed in v1; correction requires the
+void model described in
+[DECISIONS.md](DECISIONS.md#adr-0027--client-payment-events-are-append-only).
 
 See [DECISIONS.md](DECISIONS.md#adr-0023--client-debt-is-a-transactional-cache).
 

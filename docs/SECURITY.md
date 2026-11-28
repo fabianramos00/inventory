@@ -121,11 +121,25 @@ WebView (React) ── HTTP loopback ── Go API ── SQLite
   implemented.
 - Back up the SQLite file with the app stopped, or use SQLite's backup API.
   Copying a live WAL database without its sidecars can lose data.
+- Client payment events (`client_payments`) and their linked allocations are
+  append-only by application policy and database triggers. This is
+  **tamper-resistant, not tamper-proof**: the app and the database run under
+  the same OS account, so the owner can drop the triggers and edit the file.
+  Do not describe these rows as audit-grade, accounting-grade, or legal
+  evidence.
+- `client_payments` stores references only (`client_id`, `created_by_id`); it
+  never duplicates client name, identity card, email, or phone. The free-text
+  `reference` and `note` fields are not validated for sensitive content, so a
+  user could type card or bank data into them. The UI warns staff not to enter
+  card or bank data, and logs never include these fields. Do not treat them as
+  a safe place for payment credentials.
 
 ### Logging and errors
 
 - `slog` with request ID, method, path, status, and duration.
 - No PII, tokens, or secrets.
+- Payment amounts, client identity, and request bodies are not logged; the new
+  `409` payment details are generic and contain no amounts or PII.
 - Client errors return `{detail, code}`; stack traces stay in logs.
 - A panic is recovered and returns `500` without internals.
 
@@ -177,7 +191,11 @@ There are no open Critical or High findings. `pnpm audit` is clean, and
   `Content-Security-Policy` and the stylesheet loads remote fonts.
 - **F15 — trusted `X-Request-Id`.** The request ID header is accepted from the
   client without validation.
-- **F19 — Host/Origin/content-type checks.** Requests do not enforce host,
+- **PAY-1 — local payment ledger is not tamper-evident.** Append-only triggers
+  and `0600` permissions stop accidental and casual edits, not a determined
+  owner who controls the file. Accepted for v1 traceability; accounting-grade
+  evidence would need an external append-only store or signed exports (new
+  ADR).- **F19 — Host/Origin/content-type checks.** Requests do not enforce host,
   origin, and content-type consistently outside the CORS layer.
 - **F20 — user PII in `localStorage`.** The cached user and tokens are readable
   by any script in the WebView; accepted for v1 and documented under Token

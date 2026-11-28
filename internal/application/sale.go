@@ -5,7 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/shopspring/decimal"
 
@@ -248,6 +250,13 @@ func (s *SaleService) Delete(ctx context.Context, id int64) (*domain.Sale, error
 		}
 		if !sameClientID(clientID, sale.ClientID) {
 			return errClientChanged
+		}
+		linked, err := repos.Sales.SaleHasClientPayments(ctx, id)
+		if err != nil {
+			return err
+		}
+		if linked {
+			return domain.ErrSaleHasClientPayments
 		}
 		items, err := repos.Sales.ListAllItems(ctx, id)
 		if err != nil {
@@ -525,8 +534,12 @@ func (s *SaleService) DeletePayment(ctx context.Context, saleID, paymentID int64
 		if err != nil {
 			return err
 		}
-		if _, err := repos.Sales.GetPayment(ctx, saleID, paymentID); err != nil {
+		payment, err := repos.Sales.GetPayment(ctx, saleID, paymentID)
+		if err != nil {
 			return referenceError(err, "Sale payment", paymentID)
+		}
+		if payment.ClientPaymentID != nil {
+			return domain.ErrPaymentLinkedToClientPayment
 		}
 		if err := repos.Sales.DeletePayment(ctx, saleID, paymentID); err != nil {
 			return referenceError(err, "Sale payment", paymentID)
@@ -554,9 +567,17 @@ func (s *SaleService) CreateClientPayment(ctx context.Context, input inbound.Cre
 	if err := validateClientPaymentAmount(amount); err != nil {
 		return nil, err
 	}
+	reference, err := normalizeClientPaymentText(input.Reference, maxClientPaymentReferenceLength, "reference")
+	if err != nil {
+		return nil, err
+	}
+	note, err := normalizeClientPaymentText(input.Note, maxClientPaymentNoteLength, "note")
+	if err != nil {
+		return nil, err
+	}
 
 	var result *inbound.ClientPaymentResult
-	err := withinTxRetry(ctx, s.unitOfWork, func(ctx context.Context, repos outbound.TxRepos) error {
+	err = withinTxRetry(ctx, s.unitOfWork, func(ctx context.Context, repos outbound.TxRepos) error {
 		if _, err := lockClientEntity(ctx, repos, input.ClientID); err != nil {
 			return referenceError(err, "Client", input.ClientID)
 		}
@@ -598,7 +619,29 @@ func (s *SaleService) CreateClientPayment(ctx context.Context, input inbound.Cre
 			return fmt.Errorf("%w: amount cannot exceed client debt", domain.ErrValidation)
 		}
 
+		planTotal := decimal.Zero
+		for _, allocation := range plan {
+			planTotal = planTotal.Add(allocation.Amount)
+		}
+		if !planTotal.Equal(amount) {
+			return fmt.Errorf("%w: allocation plan does not match the payment amount", domain.ErrValidation)
+		}
+
 		now := nowUTC()
+		parent, err := repos.Sales.CreateClientPayment(ctx, &domain.ClientPayment{
+			ClientID:      input.ClientID,
+			Amount:        amount,
+			PaymentMethod: input.PaymentMethod,
+			PaidAt:        now,
+			Reference:     reference,
+			Note:          note,
+			CreatedAt:     now,
+			CreatedByID:   input.CreatedByID,
+		})
+		if err != nil {
+			return err
+		}
+		parentID := parent.ID
 		for _, planned := range plan {
 			sale, err := repos.Sales.Lock(ctx, planned.SaleID)
 			if err != nil {
@@ -609,11 +652,12 @@ func (s *SaleService) CreateClientPayment(ctx context.Context, input inbound.Cre
 				return errClientChanged
 			}
 			if _, err := repos.Sales.CreatePayment(ctx, &domain.SalePayment{
-				SaleID:        sale.ID,
-				Amount:        planned.Amount,
-				PaymentMethod: &input.PaymentMethod,
-				CreatedAt:     now,
-				CreatedByID:   &input.CreatedByID,
+				SaleID:          sale.ID,
+				Amount:          planned.Amount,
+				PaymentMethod:   &input.PaymentMethod,
+				CreatedAt:       now,
+				CreatedByID:     &input.CreatedByID,
+				ClientPaymentID: &parentID,
 			}); err != nil {
 				return err
 			}
@@ -630,8 +674,11 @@ func (s *SaleService) CreateClientPayment(ctx context.Context, input inbound.Cre
 			return err
 		}
 		result = &inbound.ClientPaymentResult{
+			PaymentID:     parent.ID,
 			ClientID:      input.ClientID,
 			Amount:        amount,
+			Reference:     reference,
+			Note:          note,
 			RemainingDebt: updated.DebtAmount,
 			Allocations:   plan,
 		}
@@ -641,6 +688,43 @@ func (s *SaleService) CreateClientPayment(ctx context.Context, input inbound.Cre
 		return nil, err
 	}
 	return result, nil
+}
+
+func (s *SaleService) ListClientPayments(ctx context.Context, clientID int64, skip, limit int) (*inbound.ClientPaymentList, error) {
+	exists, err := s.repository.ClientExists(ctx, clientID)
+	if err != nil {
+		return nil, err
+	}
+	if !exists {
+		return nil, domain.ErrNotFound
+	}
+	items, hasNext, err := s.repository.ListClientPayments(ctx, clientID, skip, limit)
+	if err != nil {
+		return nil, err
+	}
+	return &inbound.ClientPaymentList{Items: items, HasNext: hasNext, Skip: skip, Limit: limit}, nil
+}
+
+func (s *SaleService) GetClientPayment(ctx context.Context, clientID, paymentID int64) (*inbound.ClientPaymentDetail, error) {
+	exists, err := s.repository.ClientExists(ctx, clientID)
+	if err != nil {
+		return nil, err
+	}
+	if !exists {
+		return nil, domain.ErrNotFound
+	}
+	payment, err := s.repository.GetClientPayment(ctx, clientID, paymentID)
+	if errors.Is(err, domain.ErrNotFound) {
+		return nil, &domain.NotFoundError{Entity: "Client payment", ID: paymentID}
+	}
+	if err != nil {
+		return nil, err
+	}
+	allocations, err := s.repository.ListClientPaymentAllocations(ctx, paymentID)
+	if err != nil {
+		return nil, err
+	}
+	return &inbound.ClientPaymentDetail{Payment: payment, Allocations: allocations}, nil
 }
 
 func validateClientPaymentAmount(amount decimal.Decimal) error {
@@ -654,6 +738,22 @@ func validateClientPaymentAmount(amount decimal.Decimal) error {
 		return fmt.Errorf("%w: amount exceeds the maximum allowed value", domain.ErrValidation)
 	}
 	return nil
+}
+
+// normalizeClientPaymentText trims the value and treats an empty result as
+// absent. The rune count matches SQLite length(), which counts characters.
+func normalizeClientPaymentText(value *string, max int, field string) (*string, error) {
+	if value == nil {
+		return nil, nil
+	}
+	trimmed := strings.TrimSpace(*value)
+	if trimmed == "" {
+		return nil, nil
+	}
+	if utf8.RuneCountInString(trimmed) > max {
+		return nil, fmt.Errorf("%w: %s must be at most %d characters", domain.ErrValidation, field, max)
+	}
+	return &trimmed, nil
 }
 
 func applyPaymentTotals(ctx context.Context, repos outbound.TxRepos, sale *domain.Sale, now time.Time) error {
@@ -778,6 +878,9 @@ var (
 const (
 	saleTxAttempts        = 3
 	maxClientPaymentSales = 1000
+
+	maxClientPaymentReferenceLength = 255
+	maxClientPaymentNoteLength      = 1000
 )
 
 var maxClientPaymentAmount = decimal.RequireFromString(domain.MaxMoneyAmount)

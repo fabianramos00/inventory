@@ -77,13 +77,14 @@ type siList[T any] struct {
 }
 
 type siPayment struct {
-	ID            int64       `json:"id"`
-	SaleID        int64       `json:"sale_id"`
-	Amount        json.Number `json:"amount"`
-	PaymentMethod *string     `json:"payment_method"`
-	CreatedAt     string      `json:"created_at"`
-	CreatedByID   *int64      `json:"created_by_id"`
-	CreatedBy     *authUser   `json:"created_by"`
+	ID              int64       `json:"id"`
+	SaleID          int64       `json:"sale_id"`
+	Amount          json.Number `json:"amount"`
+	PaymentMethod   *string     `json:"payment_method"`
+	CreatedAt       string      `json:"created_at"`
+	CreatedByID     *int64      `json:"created_by_id"`
+	CreatedBy       *authUser   `json:"created_by"`
+	ClientPaymentID *int64      `json:"client_payment_id"`
 }
 
 type siStats struct {

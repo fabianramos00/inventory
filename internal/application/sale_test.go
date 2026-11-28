@@ -14,28 +14,31 @@ import (
 )
 
 type fakeSaleEnv struct {
-	sales         map[int64]*domain.Sale
-	items         map[int64][]*domain.SaleItem
-	payments      map[int64]*domain.SalePayment
-	stock         map[int64]int64
-	products      map[int64]*domain.ProductDetail
-	clients       map[int64]*domain.Client
-	users         map[int64]*domain.User
-	nextSaleID    int64
-	nextItemID    int64
-	nextPaymentID int64
-	createdSales  int
+	sales          map[int64]*domain.Sale
+	items          map[int64][]*domain.SaleItem
+	payments       map[int64]*domain.SalePayment
+	clientPayments map[int64]*domain.ClientPayment
+	stock          map[int64]int64
+	products       map[int64]*domain.ProductDetail
+	clients        map[int64]*domain.Client
+	users          map[int64]*domain.User
+	nextSaleID     int64
+	nextItemID     int64
+	nextPaymentID  int64
+	nextClientPay  int64
+	createdSales   int
 }
 
 func newFakeSaleEnv() *fakeSaleEnv {
 	return &fakeSaleEnv{
-		sales:    map[int64]*domain.Sale{},
-		items:    map[int64][]*domain.SaleItem{},
-		payments: map[int64]*domain.SalePayment{},
-		stock:    map[int64]int64{},
-		products: map[int64]*domain.ProductDetail{},
-		clients:  map[int64]*domain.Client{},
-		users:    map[int64]*domain.User{},
+		sales:          map[int64]*domain.Sale{},
+		items:          map[int64][]*domain.SaleItem{},
+		payments:       map[int64]*domain.SalePayment{},
+		clientPayments: map[int64]*domain.ClientPayment{},
+		stock:          map[int64]int64{},
+		products:       map[int64]*domain.ProductDetail{},
+		clients:        map[int64]*domain.Client{},
+		users:          map[int64]*domain.User{},
 	}
 }
 
@@ -83,26 +86,30 @@ func (u *fakeUnitOfWork) WithinTx(ctx context.Context, fn func(context.Context, 
 }
 
 type saleEnvSnapshot struct {
-	sales         map[int64]*domain.Sale
-	items         map[int64][]*domain.SaleItem
-	payments      map[int64]*domain.SalePayment
-	stock         map[int64]int64
-	nextSaleID    int64
-	nextItemID    int64
-	nextPaymentID int64
-	createdSales  int
+	sales          map[int64]*domain.Sale
+	items          map[int64][]*domain.SaleItem
+	payments       map[int64]*domain.SalePayment
+	clientPayments map[int64]*domain.ClientPayment
+	stock          map[int64]int64
+	nextSaleID     int64
+	nextItemID     int64
+	nextPaymentID  int64
+	nextClientPay  int64
+	createdSales   int
 }
 
 func (e *fakeSaleEnv) snapshot() saleEnvSnapshot {
 	snapshot := saleEnvSnapshot{
-		sales:         make(map[int64]*domain.Sale, len(e.sales)),
-		items:         make(map[int64][]*domain.SaleItem, len(e.items)),
-		payments:      make(map[int64]*domain.SalePayment, len(e.payments)),
-		stock:         make(map[int64]int64, len(e.stock)),
-		nextSaleID:    e.nextSaleID,
-		nextItemID:    e.nextItemID,
-		nextPaymentID: e.nextPaymentID,
-		createdSales:  e.createdSales,
+		sales:          make(map[int64]*domain.Sale, len(e.sales)),
+		items:          make(map[int64][]*domain.SaleItem, len(e.items)),
+		payments:       make(map[int64]*domain.SalePayment, len(e.payments)),
+		clientPayments: make(map[int64]*domain.ClientPayment, len(e.clientPayments)),
+		stock:          make(map[int64]int64, len(e.stock)),
+		nextSaleID:     e.nextSaleID,
+		nextItemID:     e.nextItemID,
+		nextPaymentID:  e.nextPaymentID,
+		nextClientPay:  e.nextClientPay,
+		createdSales:   e.createdSales,
 	}
 	for id, sale := range e.sales {
 		copied := *sale
@@ -123,6 +130,10 @@ func (e *fakeSaleEnv) snapshot() saleEnvSnapshot {
 		copied := *payment
 		snapshot.payments[id] = &copied
 	}
+	for id, payment := range e.clientPayments {
+		copied := *payment
+		snapshot.clientPayments[id] = &copied
+	}
 	return snapshot
 }
 
@@ -130,10 +141,12 @@ func (e *fakeSaleEnv) restore(snapshot saleEnvSnapshot) {
 	e.sales = snapshot.sales
 	e.items = snapshot.items
 	e.payments = snapshot.payments
+	e.clientPayments = snapshot.clientPayments
 	e.stock = snapshot.stock
 	e.nextSaleID = snapshot.nextSaleID
 	e.nextItemID = snapshot.nextItemID
 	e.nextPaymentID = snapshot.nextPaymentID
+	e.nextClientPay = snapshot.nextClientPay
 	e.createdSales = snapshot.createdSales
 }
 
@@ -352,6 +365,96 @@ func (r *fakeSaleRepo) SumPayments(_ context.Context, saleID int64) (decimal.Dec
 		}
 	}
 	return total, nil
+}
+
+func (r *fakeSaleRepo) SaleHasClientPayments(_ context.Context, saleID int64) (bool, error) {
+	for _, payment := range r.env.payments {
+		if payment.SaleID == saleID && payment.ClientPaymentID != nil {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+func (r *fakeSaleRepo) ClientExists(_ context.Context, clientID int64) (bool, error) {
+	_, ok := r.env.clients[clientID]
+	return ok, nil
+}
+
+func (r *fakeSaleRepo) CreateClientPayment(_ context.Context, payment *domain.ClientPayment) (*domain.ClientPayment, error) {
+	r.env.nextClientPay++
+	payment.ID = r.env.nextClientPay
+	cloned := *payment
+	r.env.clientPayments[payment.ID] = &cloned
+	return &cloned, nil
+}
+
+func (r *fakeSaleRepo) ListClientPayments(_ context.Context, clientID int64, skip, limit int) ([]*domain.ClientPayment, bool, error) {
+	all := make([]*domain.ClientPayment, 0)
+	for id := r.env.nextClientPay; id >= 1; id-- {
+		payment, ok := r.env.clientPayments[id]
+		if !ok || payment.ClientID != clientID {
+			continue
+		}
+		cloned := *payment
+		cloned.AllocationCount = r.allocationCount(cloned.ID)
+		r.attachClientPaymentUser(&cloned)
+		all = append(all, &cloned)
+	}
+	if skip >= len(all) {
+		return nil, false, nil
+	}
+	all = all[skip:]
+	hasNext := len(all) > limit
+	if hasNext {
+		all = all[:limit]
+	}
+	return all, hasNext, nil
+}
+
+func (r *fakeSaleRepo) GetClientPayment(_ context.Context, clientID, paymentID int64) (*domain.ClientPayment, error) {
+	payment, ok := r.env.clientPayments[paymentID]
+	if !ok || payment.ClientID != clientID {
+		return nil, domain.ErrNotFound
+	}
+	cloned := *payment
+	cloned.AllocationCount = r.allocationCount(paymentID)
+	r.attachClientPaymentUser(&cloned)
+	return &cloned, nil
+}
+
+func (r *fakeSaleRepo) ListClientPaymentAllocations(_ context.Context, paymentID int64) ([]*domain.SalePayment, error) {
+	all := make([]*domain.SalePayment, 0)
+	for id := int64(1); id <= r.env.nextPaymentID; id++ {
+		payment, ok := r.env.payments[id]
+		if !ok || payment.ClientPaymentID == nil || *payment.ClientPaymentID != paymentID {
+			continue
+		}
+		cloned := *payment
+		r.attachPaymentUser(&cloned)
+		all = append(all, &cloned)
+	}
+	return all, nil
+}
+
+func (r *fakeSaleRepo) allocationCount(paymentID int64) int {
+	count := 0
+	for _, payment := range r.env.payments {
+		if payment.ClientPaymentID != nil && *payment.ClientPaymentID == paymentID {
+			count++
+		}
+	}
+	return count
+}
+
+func (r *fakeSaleRepo) attachClientPaymentUser(payment *domain.ClientPayment) {
+	if payment.CreatedByID <= 0 {
+		return
+	}
+	if user, ok := r.env.users[payment.CreatedByID]; ok {
+		userCopy := *user
+		payment.CreatedBy = &userCopy
+	}
 }
 
 func (r *fakeSaleRepo) attachPaymentUser(payment *domain.SalePayment) {

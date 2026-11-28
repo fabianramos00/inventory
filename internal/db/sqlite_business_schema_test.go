@@ -15,6 +15,7 @@ const schemaTestTimestamp = "2026-01-02T03:04:05.123456789Z"
 var businessTableNames = []string{
 	"brands",
 	"categories",
+	"client_payments",
 	"clients",
 	"materials",
 	"measurement_units",
@@ -32,6 +33,7 @@ var businessTableNames = []string{
 var publicTableNames = []string{
 	"brands",
 	"categories",
+	"client_payments",
 	"clients",
 	"materials",
 	"measurement_units",
@@ -84,6 +86,8 @@ func TestSQLiteBusinessSchemaColumnTypes(t *testing.T) {
 		{"sales", "total_amount"},
 		{"sales", "amount_paid"},
 		{"sale_payments", "amount"},
+		{"client_payments", "amount"},
+		{"sale_payments", "client_payment_id"},
 		{"sale_items", "unit_price"},
 		{"sale_items", "subtotal"},
 		{"order_items", "unit_cost"},
@@ -103,6 +107,8 @@ func TestSQLiteBusinessSchemaColumnTypes(t *testing.T) {
 		{"sales", "created_at"},
 		{"sales", "updated_at"},
 		{"sale_payments", "created_at"},
+		{"client_payments", "paid_at"},
+		{"client_payments", "created_at"},
 		{"price_history", "changed_at"},
 		{"purchase_orders", "order_date"},
 	}

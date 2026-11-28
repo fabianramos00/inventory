@@ -79,6 +79,8 @@ func NewRouter(deps Deps) http.Handler {
 	mux.HandleFunc("GET /api/v1/sales/clients", clientsHandler.List)
 	mux.HandleFunc("POST /api/v1/sales/clients", clientsHandler.Create)
 	mux.HandleFunc("POST /api/v1/sales/clients/{id}/payments", clientPaymentsHandler.Create)
+	mux.HandleFunc("GET /api/v1/sales/clients/{id}/payments", clientPaymentsHandler.List)
+	mux.HandleFunc("GET /api/v1/sales/clients/{id}/payments/{payment_id}", clientPaymentsHandler.Get)
 	mux.HandleFunc("GET /api/v1/sales/clients/{id}", clientsHandler.Get)
 	mux.HandleFunc("PUT /api/v1/sales/clients/{id}", clientsHandler.Update)
 	mux.HandleFunc("DELETE /api/v1/sales/clients/{id}", clientsHandler.Delete)

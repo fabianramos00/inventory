@@ -15,6 +15,12 @@ var (
 	ErrInactiveUser        = errors.New("inactive user")
 	ErrInvalidRefresh      = errors.New("invalid refresh token")
 	ErrInvalidAccess       = errors.New("invalid access token")
+
+	// ErrPaymentLinkedToClientPayment blocks deleting one allocation of a
+	// client payment event; ErrSaleHasClientPayments blocks deleting a sale
+	// while it carries such allocations.
+	ErrPaymentLinkedToClientPayment = errors.New("sale payment belongs to a client payment")
+	ErrSaleHasClientPayments        = errors.New("sale has client payment allocations")
 )
 
 type NotFoundError struct {
@@ -30,6 +36,8 @@ func (e *NotFoundError) Error() string {
 		return "Sale item not found"
 	case "Sale payment":
 		return "Sale payment not found"
+	case "Client payment":
+		return "Client payment not found"
 	case "Purchase order":
 		return "Purchase order not found"
 	case "Order item":

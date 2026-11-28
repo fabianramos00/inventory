@@ -324,8 +324,9 @@ Never log passwords, tokens, authorization headers, or full request bodies.
 ## Sales
 
 - Endpoints under `/api/v1/sales`: list, create, stats, get, update, delete,
-  item list/add/update/delete, payment list/create/delete, and client-level
-  payment create. All require an active user.
+  item list/add/update/delete, payment list/create/delete, client-level
+  payment create, client payment history, and client payment detail. All
+  require an active user.
 - The response shape is `{id, total_amount, debt_amount, payment_status,
   delivery_status, amount_paid, client_id, created_at, updated_at,
   created_by_id, created_by, client}`. `created_by` is the full user without
@@ -351,29 +352,41 @@ Never log passwords, tokens, authorization headers, or full request bodies.
   `payment_method` are rejected as unknown fields (`422`).
 - Item mutations adjust stock by the quantity delta, recalculate the sale,
   and set `updated_at`. Deleting a sale or one of its items restores stock.
-  Deleting a sale cascades its payment rows. An empty sale has total `0` and
-  both statuses `pending`.
+  Deleting a sale cascades its payment rows, but a sale with a linked
+  client-level allocation is `409 SALE_HAS_CLIENT_PAYMENTS` before any stock
+  is restored or rows change. An empty sale has total `0` and both statuses
+  `pending`.
 - Payment list is ordered `id DESC` with the shared pagination rules. Each
   payment returns `{id, sale_id, amount, payment_method, created_at,
-  created_by_id, created_by}`; `created_by` is the full user without password
-  fields. Legacy backfilled rows may have a null method or creator.
+  created_by_id, created_by, client_payment_id}`; `created_by` is the full user
+  without password fields. Legacy backfilled rows may have a null method or
+  creator, and `client_payment_id` is null unless the row is a client-level
+  allocation.
 - Creating or deleting a payment locks the client then the sale row, validates
   against the remaining debt, recomputes `amount_paid` from
   `SUM(sale_payments.amount)` (never `+=`), then re-derives status, debt, the
   client cache, and `updated_at` in the same transaction. A paid sale or an
-  amount above the debt is `422`.
+  amount above the debt is `422`. Deleting a row whose `client_payment_id` is
+  not null is `409 PAYMENT_LINKED_TO_CLIENT_PAYMENT`.
 - `POST /sales/clients/{id}/payments` locks the client, allocates the amount
   over that client's debtor sales ordered `created_at ASC, id ASC`, inserts one
+  `client_payments` event whose amount equals the plan sum, inserts one linked
   payment row per affected sale with the chosen method and authenticated user,
   recomputes each sale, and recomputes the client cache once. The response
-  carries `client_id`, `amount`, `remaining_debt`, and `allocations`. The
-  amount is validated against the in-transaction ledger sum, not the cache; it
-  must be a plain JSON number with at most two decimals inside
+  carries `payment_id`, `client_id`, `amount`, `reference`, `note`,
+  `remaining_debt`, and `allocations`. `reference` (≤255 characters) and `note`
+  (≤1000) are optional, trimmed, and stored as `null` when empty. The amount is
+  validated against the in-transaction ledger sum,
+  not the cache; it must be a plain JSON number with at most two decimals inside
   `(0, 9999999999.99]`, and a batch that would touch more than 1,000 open
   sales is rejected before writing. Unknown client is `404`; no debt,
   overpayment, zero/negative amount, more than two decimals, exponent/NaN/Inf,
   amount above the ceiling, too many affected sales, or invalid method is
   `422`; nothing is written on error.
+- `GET /sales/clients/{id}/payments` is the client payment history, ordered
+  `id DESC` with the shared pagination rules; missing client is `404`.
+  `GET /sales/clients/{id}/payments/{payment_id}` returns the event plus its
+  allocations; a payment outside the client is `404 Client payment not found`.
 - `GET /sales?payment_method=` uses `EXISTS` against `sale_payments`, so it
   matches sales paid with that method at least once.
 - Status values are lowercase in the API and uppercase in the database. The
@@ -491,26 +504,33 @@ The resolved database target is logged at startup: `database ready` carries
 
 - SQL files live under `migrations/sqlite/`, embedded with `embed.FS`.
 - Naming: `00001_core.sql`, `00002_catalog.sql`, `00003_sales.sql`,
-  `00004_purchases.sql`. Each file is a domain-grouped baseline in its final
-  schema shape and ships a `-- +goose Down` that exactly reverses its `Up`.
+  `00004_purchases.sql`, `00005_client_payments.sql`. Each file is a
+  domain-grouped baseline in its final schema shape and ships a `-- +goose Down`
+  that exactly reverses its `Up`.
 - The history is squashed because no development or test database predates
   these baselines. There is no backfill or table rebuild: `00003_sales`
   declares `sales` already without `payment_method`, creates `sale_payments`
   directly, and declares `clients.debt_amount` in final form.
   `00004_purchases` declares its tables in final form too. Future changes get
   one new file each.
-- The squash changed the version space: the current set is versions 1–4.
+- `00005_client_payments` adds `client_payments`, a nullable
+  `sale_payments.client_payment_id`, two indexes, and append-only/allocation
+  triggers. Its `Down` rebuilds `sale_payments` because SQLite cannot drop a
+  column that carries a foreign key; the rebuild preserves every id and amount
+  and only removes the event grouping.
+- The squash changed the version space: the current set is versions 1–5.
   Startup compares the recorded goose history against the embedded set. If the
-  database records a version this build does not ship (a row above `4`, or any
+  database records a version this build does not ship (a row above `5`, or any
   row with no matching file), startup fails with
   `database schema is incompatible with this build` and tells the operator the
   database came from a newer or different build, to restore a backup or
   recreate it, and that nothing was deleted. A fresh database, or one at
-  version `≤ 4`, migrates normally. The check runs before serving even when
+  version `≤ 5`, migrates normally. The check runs before serving even when
   `AUTO_MIGRATE=false`; it never deletes or rewrites the file. There is no
   PostgreSQL import.
 - SQLite uses goose dialect `sqlite3`; its four baselines are core (auth
-  tables), catalog, sales (clients, sales, ledger), and purchases.
+  tables), catalog, sales (clients, sales, ledger), and purchases, followed by
+  the additive client-payment migration.
 - Run at startup when `AUTO_MIGRATE=true`.
 - The runner is goose on the `*sql.DB` returned by `OpenSQLiteGORM`. Never use
   GORM AutoMigrate, and never edit a migration that has shipped.

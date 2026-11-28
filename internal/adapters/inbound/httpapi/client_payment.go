@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/shopspring/decimal"
 
@@ -50,6 +51,8 @@ func (a *clientPaymentAmount) UnmarshalJSON(data []byte) error {
 type createClientPaymentRequest struct {
 	Amount        clientPaymentAmount `json:"amount"`
 	PaymentMethod string              `json:"payment_method"`
+	Reference     *string             `json:"reference"`
+	Note          *string             `json:"note"`
 }
 
 type clientPaymentAllocationResponse struct {
@@ -58,10 +61,32 @@ type clientPaymentAllocationResponse struct {
 }
 
 type clientPaymentResponse struct {
+	PaymentID     int64                             `json:"payment_id"`
 	ClientID      int64                             `json:"client_id"`
 	Amount        moneyJSON                         `json:"amount"`
+	Reference     *string                           `json:"reference"`
+	Note          *string                           `json:"note"`
 	RemainingDebt moneyJSON                         `json:"remaining_debt"`
 	Allocations   []clientPaymentAllocationResponse `json:"allocations"`
+}
+
+type clientPaymentHistoryItemResponse struct {
+	ID              int64         `json:"id"`
+	ClientID        int64         `json:"client_id"`
+	Amount          moneyJSON     `json:"amount"`
+	PaymentMethod   string        `json:"payment_method"`
+	PaidAt          string        `json:"paid_at"`
+	Reference       *string       `json:"reference"`
+	Note            *string       `json:"note"`
+	CreatedAt       string        `json:"created_at"`
+	CreatedByID     int64         `json:"created_by_id"`
+	CreatedBy       *userResponse `json:"created_by"`
+	AllocationCount int           `json:"allocation_count"`
+}
+
+type clientPaymentDetailResponse struct {
+	clientPaymentHistoryItemResponse
+	Allocations []salePaymentResponse `json:"allocations"`
 }
 
 type ClientPaymentHandler struct {
@@ -98,6 +123,8 @@ func (h *ClientPaymentHandler) Create(w http.ResponseWriter, r *http.Request) {
 		ClientID:      id,
 		Amount:        body.Amount.Decimal,
 		PaymentMethod: body.PaymentMethod,
+		Reference:     body.Reference,
+		Note:          body.Note,
 		CreatedByID:   user.ID,
 	})
 	if err != nil {
@@ -112,11 +139,92 @@ func (h *ClientPaymentHandler) Create(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	writeJSON(w, http.StatusOK, clientPaymentResponse{
+		PaymentID:     result.PaymentID,
 		ClientID:      result.ClientID,
 		Amount:        moneyJSON(result.Amount),
+		Reference:     result.Reference,
+		Note:          result.Note,
 		RemainingDebt: moneyJSON(result.RemainingDebt),
 		Allocations:   allocations,
 	})
+}
+
+func (h *ClientPaymentHandler) List(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(r)
+	if !ok {
+		writeError(w, http.StatusUnprocessableEntity, "Invalid client id", "VALIDATION_ERROR")
+		return
+	}
+	skip, limit, _, err := parseListQuery(r)
+	if err != nil {
+		writeError(w, http.StatusUnprocessableEntity, "Invalid query parameters", "VALIDATION_ERROR")
+		return
+	}
+	if h.service == nil {
+		h.logger.Error("client payment service is not configured")
+		writeError(w, http.StatusInternalServerError, "Internal server error", "INTERNAL_ERROR")
+		return
+	}
+	result, err := h.service.ListClientPayments(r.Context(), id, skip, limit)
+	if err != nil {
+		h.writeError(w, r, err)
+		return
+	}
+	items := make([]clientPaymentHistoryItemResponse, len(result.Items))
+	for i, payment := range result.Items {
+		items[i] = newClientPaymentHistoryItemResponse(payment)
+	}
+	writePage(w, items, result.HasNext, result.Skip, result.Limit)
+}
+
+func (h *ClientPaymentHandler) Get(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(r)
+	if !ok {
+		writeError(w, http.StatusUnprocessableEntity, "Invalid client id", "VALIDATION_ERROR")
+		return
+	}
+	paymentID, ok := pathValueID(r, "payment_id")
+	if !ok {
+		writeError(w, http.StatusUnprocessableEntity, "Invalid payment id", "VALIDATION_ERROR")
+		return
+	}
+	if h.service == nil {
+		h.logger.Error("client payment service is not configured")
+		writeError(w, http.StatusInternalServerError, "Internal server error", "INTERNAL_ERROR")
+		return
+	}
+	detail, err := h.service.GetClientPayment(r.Context(), id, paymentID)
+	if err != nil {
+		h.writeError(w, r, err)
+		return
+	}
+	response := clientPaymentDetailResponse{
+		clientPaymentHistoryItemResponse: newClientPaymentHistoryItemResponse(detail.Payment),
+		Allocations:                      make([]salePaymentResponse, len(detail.Allocations)),
+	}
+	for i, allocation := range detail.Allocations {
+		response.Allocations[i] = newSalePaymentResponse(allocation)
+	}
+	writeJSON(w, http.StatusOK, response)
+}
+
+func newClientPaymentHistoryItemResponse(payment *domain.ClientPayment) clientPaymentHistoryItemResponse {
+	response := clientPaymentHistoryItemResponse{
+		ID:              payment.ID,
+		ClientID:        payment.ClientID,
+		Amount:          moneyJSON(payment.Amount),
+		PaymentMethod:   payment.PaymentMethod,
+		PaidAt:          payment.PaidAt.UTC().Format(time.RFC3339),
+		Reference:       payment.Reference,
+		Note:            payment.Note,
+		CreatedAt:       payment.CreatedAt.UTC().Format(time.RFC3339),
+		CreatedByID:     payment.CreatedByID,
+		AllocationCount: payment.AllocationCount,
+	}
+	if payment.CreatedBy != nil {
+		response.CreatedBy = newUserResponse(payment.CreatedBy)
+	}
+	return response
 }
 
 func (h *ClientPaymentHandler) writeError(w http.ResponseWriter, r *http.Request, err error) {

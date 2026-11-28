@@ -221,14 +221,16 @@ func (s *saleStore) GetPayment(ctx context.Context, saleID, paymentID int64) (*d
 func (s *saleStore) CreatePayment(ctx context.Context, payment *domain.SalePayment) (*domain.SalePayment, error) {
 	var id int64
 	err := s.db.WithContext(ctx).Raw(
-		`INSERT INTO sale_payments (sale_id, amount, payment_method, created_at, created_by_id)
-		 VALUES (?, ?, ?, ?, ?)
+		`INSERT INTO sale_payments
+			(sale_id, amount, payment_method, created_at, created_by_id, client_payment_id)
+		 VALUES (?, ?, ?, ?, ?, ?)
 		 RETURNING id`,
 		payment.SaleID,
 		moneyToDB(payment.Amount),
 		dbPaymentMethod(payment.PaymentMethod),
 		Timestamp(payment.CreatedAt),
 		nullableInt64Value(payment.CreatedByID),
+		nullableInt64Value(payment.ClientPaymentID),
 	).Scan(&id).Error
 	if err != nil {
 		return nil, storeError(s.db, "create sale payment", err)
@@ -264,6 +266,108 @@ func (s *saleStore) SumPayments(ctx context.Context, saleID int64) (decimal.Deci
 		return decimal.Zero, fmt.Errorf("decode sale payments total: %w", err)
 	}
 	return paid, nil
+}
+
+func (s *saleStore) SaleHasClientPayments(ctx context.Context, saleID int64) (bool, error) {
+	var linked bool
+	if err := s.db.WithContext(ctx).Raw(
+		`SELECT EXISTS (
+			SELECT 1 FROM sale_payments
+			WHERE sale_id = ? AND client_payment_id IS NOT NULL
+		)`, saleID,
+	).Row().Scan(&linked); err != nil {
+		return false, fmt.Errorf("check sale client payments: %w", err)
+	}
+	return linked, nil
+}
+
+func (s *saleStore) ClientExists(ctx context.Context, clientID int64) (bool, error) {
+	var exists bool
+	if err := s.db.WithContext(ctx).Raw(
+		"SELECT EXISTS (SELECT 1 FROM clients WHERE id = ?)", clientID,
+	).Row().Scan(&exists); err != nil {
+		return false, fmt.Errorf("check client: %w", err)
+	}
+	return exists, nil
+}
+
+func (s *saleStore) CreateClientPayment(ctx context.Context, payment *domain.ClientPayment) (*domain.ClientPayment, error) {
+	var id int64
+	err := s.db.WithContext(ctx).Raw(
+		`INSERT INTO client_payments
+			(client_id, amount, payment_method, paid_at, reference, note, created_at, created_by_id)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+		 RETURNING id`,
+		payment.ClientID,
+		moneyToDB(payment.Amount),
+		dbPaymentMethod(&payment.PaymentMethod),
+		Timestamp(payment.PaidAt),
+		nullableStringValue(payment.Reference),
+		nullableStringValue(payment.Note),
+		Timestamp(payment.CreatedAt),
+		payment.CreatedByID,
+	).Scan(&id).Error
+	if err != nil {
+		return nil, storeError(s.db, "create client payment", err)
+	}
+	payment.ID = id
+	return payment, nil
+}
+
+func (s *saleStore) ListClientPayments(ctx context.Context, clientID int64, skip, limit int) ([]*domain.ClientPayment, bool, error) {
+	rows, err := s.db.WithContext(ctx).Raw(
+		s.clientPaymentsSQL()+` WHERE p.client_id = ? ORDER BY p.id DESC LIMIT ? OFFSET ?`,
+		clientID, limit+1, skip,
+	).Rows()
+	if err != nil {
+		return nil, false, fmt.Errorf("list client payments: %w", err)
+	}
+	payments, err := s.scanClientPayments(rows)
+	if err != nil {
+		return nil, false, fmt.Errorf("list client payments: %w", err)
+	}
+	hasNext := len(payments) > limit
+	if hasNext {
+		payments = payments[:limit]
+	}
+	if err := s.attachClientPaymentUsers(ctx, payments); err != nil {
+		return nil, false, err
+	}
+	return payments, hasNext, nil
+}
+
+func (s *saleStore) GetClientPayment(ctx context.Context, clientID, paymentID int64) (*domain.ClientPayment, error) {
+	row := s.db.WithContext(ctx).Raw(
+		s.clientPaymentsSQL()+" WHERE p.client_id = ? AND p.id = ?", clientID, paymentID,
+	).Row()
+	payment, err := s.scanClientPayment(row)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, domain.ErrNotFound
+	}
+	if err != nil {
+		return nil, fmt.Errorf("get client payment: %w", err)
+	}
+	if err := s.attachClientPaymentUsers(ctx, []*domain.ClientPayment{payment}); err != nil {
+		return nil, err
+	}
+	return payment, nil
+}
+
+func (s *saleStore) ListClientPaymentAllocations(ctx context.Context, paymentID int64) ([]*domain.SalePayment, error) {
+	rows, err := s.db.WithContext(ctx).Raw(
+		s.paymentsSQL()+" WHERE p.client_payment_id = ? ORDER BY p.id ASC", paymentID,
+	).Rows()
+	if err != nil {
+		return nil, fmt.Errorf("list client payment allocations: %w", err)
+	}
+	payments, err := s.scanPayments(rows)
+	if err != nil {
+		return nil, fmt.Errorf("list client payment allocations: %w", err)
+	}
+	if err := s.attachPaymentUsers(ctx, payments); err != nil {
+		return nil, err
+	}
+	return payments, nil
 }
 
 func (s *saleStore) ListItems(ctx context.Context, saleID int64, skip, limit int) ([]*domain.SaleItem, bool, error) {
@@ -392,8 +496,17 @@ func (s *saleStore) selectSQL() string {
 
 func (s *saleStore) paymentsSQL() string {
 	return `SELECT
-		p.id, p.sale_id, p.amount, p.payment_method, p.created_at, p.created_by_id
+		p.id, p.sale_id, p.amount, p.payment_method, p.created_at, p.created_by_id,
+		p.client_payment_id
 	FROM sale_payments p`
+}
+
+func (s *saleStore) clientPaymentsSQL() string {
+	return `SELECT
+		p.id, p.client_id, p.amount, p.payment_method, p.paid_at, p.reference, p.note,
+		p.created_at, p.created_by_id,
+		(SELECT COUNT(*) FROM sale_payments sp WHERE sp.client_payment_id = p.id)
+	FROM client_payments p`
 }
 
 func (s *saleStore) itemsSQL() string {
@@ -524,14 +637,15 @@ func (s *saleStore) scanPayments(rows *sql.Rows) ([]*domain.SalePayment, error) 
 
 func (s *saleStore) scanPayment(row rowScanner) (*domain.SalePayment, error) {
 	var (
-		id          int64
-		saleID      int64
-		amountRaw   any
-		method      sql.NullString
-		createdAt   Timestamp
-		createdByID sql.NullInt64
+		id              int64
+		saleID          int64
+		amountRaw       any
+		method          sql.NullString
+		createdAt       Timestamp
+		createdByID     sql.NullInt64
+		clientPaymentID sql.NullInt64
 	)
-	err := row.Scan(&id, &saleID, &amountRaw, &method, &createdAt, &createdByID)
+	err := row.Scan(&id, &saleID, &amountRaw, &method, &createdAt, &createdByID, &clientPaymentID)
 	if err != nil {
 		return nil, err
 	}
@@ -540,12 +654,64 @@ func (s *saleStore) scanPayment(row rowScanner) (*domain.SalePayment, error) {
 		return nil, fmt.Errorf("decode sale payment amount: %w", err)
 	}
 	return &domain.SalePayment{
-		ID:            id,
-		SaleID:        saleID,
-		Amount:        amount,
-		PaymentMethod: apiPaymentMethod(method),
-		CreatedAt:     createdAt.Time(),
-		CreatedByID:   nullableInt64Ptr(createdByID),
+		ID:              id,
+		SaleID:          saleID,
+		Amount:          amount,
+		PaymentMethod:   apiPaymentMethod(method),
+		CreatedAt:       createdAt.Time(),
+		CreatedByID:     nullableInt64Ptr(createdByID),
+		ClientPaymentID: nullableInt64Ptr(clientPaymentID),
+	}, nil
+}
+
+func (s *saleStore) scanClientPayments(rows *sql.Rows) ([]*domain.ClientPayment, error) {
+	defer rows.Close()
+	payments := make([]*domain.ClientPayment, 0)
+	for rows.Next() {
+		payment, err := s.scanClientPayment(rows)
+		if err != nil {
+			return nil, err
+		}
+		payments = append(payments, payment)
+	}
+	return payments, rows.Err()
+}
+
+func (s *saleStore) scanClientPayment(row rowScanner) (*domain.ClientPayment, error) {
+	var (
+		id              int64
+		clientID        int64
+		amountRaw       any
+		method          string
+		paidAt          Timestamp
+		reference       sql.NullString
+		note            sql.NullString
+		createdAt       Timestamp
+		createdByID     int64
+		allocationCount int64
+	)
+	err := row.Scan(
+		&id, &clientID, &amountRaw, &method, &paidAt, &reference, &note,
+		&createdAt, &createdByID, &allocationCount,
+	)
+	if err != nil {
+		return nil, err
+	}
+	amount, err := moneyFromDB(amountRaw)
+	if err != nil {
+		return nil, fmt.Errorf("decode client payment amount: %w", err)
+	}
+	return &domain.ClientPayment{
+		ID:              id,
+		ClientID:        clientID,
+		Amount:          amount,
+		PaymentMethod:   strings.ToLower(method),
+		PaidAt:          paidAt.Time(),
+		Reference:       nullString(reference),
+		Note:            nullString(note),
+		CreatedAt:       createdAt.Time(),
+		CreatedByID:     createdByID,
+		AllocationCount: int(allocationCount),
 	}, nil
 }
 
@@ -708,6 +874,38 @@ func (s *saleStore) attachPaymentUsers(ctx context.Context, payments []*domain.S
 	return nil
 }
 
+func (s *saleStore) attachClientPaymentUsers(ctx context.Context, payments []*domain.ClientPayment) error {
+	userIDs := make([]int64, 0, len(payments))
+	seen := map[int64]struct{}{}
+	for _, payment := range payments {
+		if payment.CreatedByID <= 0 {
+			continue
+		}
+		if _, ok := seen[payment.CreatedByID]; ok {
+			continue
+		}
+		seen[payment.CreatedByID] = struct{}{}
+		userIDs = append(userIDs, payment.CreatedByID)
+	}
+	if len(userIDs) == 0 {
+		return nil
+	}
+	var records []userModel
+	if err := s.db.WithContext(ctx).Where("id IN ?", userIDs).Find(&records).Error; err != nil {
+		return fmt.Errorf("load client payment users: %w", err)
+	}
+	users := make(map[int64]*domain.User, len(records))
+	for i := range records {
+		users[records[i].ID] = records[i].toDomain()
+	}
+	for _, payment := range payments {
+		if payment.CreatedByID > 0 {
+			payment.CreatedBy = users[payment.CreatedByID]
+		}
+	}
+	return nil
+}
+
 func dbPaymentStatus(value string) string {
 	return strings.ToUpper(value)
 }
@@ -747,6 +945,13 @@ func nullableID(value int64) any {
 }
 
 func nullableInt64Value(value *int64) any {
+	if value == nil {
+		return nil
+	}
+	return *value
+}
+
+func nullableStringValue(value *string) any {
 	if value == nil {
 		return nil
 	}

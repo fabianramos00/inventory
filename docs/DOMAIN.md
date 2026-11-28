@@ -45,7 +45,8 @@ number.
 | `Client` | `name`, `identity_card` unique optional, `email`, `phone`, `debt_amount` | A sale may have no client; a sale carrying debt requires one. `debt_amount` is a derived, non-negative cache |
 | `Sale` | `total_amount`, `amount_paid`, `payment_status`, `delivery_status`, `client_id`, `created_by_id` | Totals and `amount_paid` are server-calculated; `amount_paid` is the sum of its payment rows |
 | `SaleItem` | `sale_id`, `product_id`, `quantity`, `delivered_quantity`, `unit_price`, `subtotal` | One row per product per sale |
-| `SalePayment` | `sale_id`, `amount`, `payment_method`, `created_at`, `created_by_id` | Append/delete ledger row; hard delete, no void state |
+| `SalePayment` | `sale_id`, `amount`, `payment_method`, `created_at`, `created_by_id`, `client_payment_id` | Allocation ledger row; hard delete only when `client_payment_id` is null |
+| `ClientPayment` | `client_id`, `amount`, `payment_method`, `paid_at`, `reference`, `note`, `created_at`, `created_by_id` | One immutable client-level payment event; its allocations are the `sale_payments` rows that carry its id |
 
 ### Supply chain
 
@@ -170,6 +171,19 @@ Several legacy defaults are Python-side only and are absent from the schema:
     single payment method and the authenticated user. The amount is validated
     against the in-transaction ledger sum, and a batch affecting more than
     1,000 open sales is rejected before writing.
+17. A client-level payment is one `client_payments` event whose `amount`
+    equals the sum of its linked `sale_payments` allocations. The event is
+    append-only: it is never updated or deleted, and a linked allocation cannot
+    be edited or removed individually. Over-allocation and allocation to a sale
+    of another client are rejected by trigger. `client_payments.client_id` is
+    the client at payment time and is not rewritten by a later sale
+    reassignment.
+18. Deleting a sale whose payments include a client-level allocation is
+    rejected (`409`) before stock is restored; v1 has no event-delete or void
+    endpoint, so the sale remains until a later ADR defines the correction
+    path. Deleting one linked
+    `sale_payments` row is rejected for the same reason. Unlinked per-sale and
+    opening payments keep the ADR-0022 hard delete.
 
 ## Stock rules
 
@@ -236,6 +250,6 @@ Known quirks:
 | Category / brand / material / unit | Fails if referenced by products |
 | Client | Fails if referenced by sales; the FK must not cascade-delete sales |
 | Provider | Fails if referenced by orders or catalogs |
-| Sale | Deletes items and payment rows, and restores stock |
+| Sale | Deletes items and payment rows, and restores stock; rejected with `409` while any payment carries a client-level allocation |
 | Purchase order | Deletes items; received stock is not reversed |
 | User | Fails or cascades refresh tokens; historical `created_by_id` may become null |

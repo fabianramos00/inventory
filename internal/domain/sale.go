@@ -39,13 +39,30 @@ type Sale struct {
 }
 
 type SalePayment struct {
-	ID            int64
-	SaleID        int64
-	Amount        decimal.Decimal
-	PaymentMethod *string
-	CreatedAt     time.Time
-	CreatedByID   *int64
-	CreatedBy     *User
+	ID              int64
+	SaleID          int64
+	Amount          decimal.Decimal
+	PaymentMethod   *string
+	CreatedAt       time.Time
+	CreatedByID     *int64
+	CreatedBy       *User
+	ClientPaymentID *int64
+}
+
+// ClientPayment is one client-level payment event. Its allocations are the
+// SalePayment rows that carry ClientPaymentID.
+type ClientPayment struct {
+	ID              int64
+	ClientID        int64
+	Amount          decimal.Decimal
+	PaymentMethod   string
+	PaidAt          time.Time
+	Reference       *string
+	Note            *string
+	CreatedAt       time.Time
+	CreatedByID     int64
+	CreatedBy       *User
+	AllocationCount int
 }
 
 type SaleItem struct {

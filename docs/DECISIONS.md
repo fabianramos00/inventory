@@ -351,7 +351,7 @@ Encryption at rest and sync each require a future ADR before implementation.
 
 ## ADR-0022 — Sale payments are a hard-delete ledger
 
-**Status:** Accepted
+**Status:** Amended by [ADR-0027](#adr-0027--client-payment-events-are-append-only) for client-level payment events; the hard-delete rules below still apply to unlinked per-sale and opening payments.
 
 **Context:** The legacy sale stored one mutable `amount_paid` and one optional
 `payment_method`. The store needs several payments per sale, a history visible
@@ -393,7 +393,7 @@ stale item recalculation.
 
 ## ADR-0023 — Client debt is a transactional cache
 
-**Status:** Accepted
+**Status:** Accepted; the "no batch history table" consequence is amended by [ADR-0027](#adr-0027--client-payment-events-are-append-only).
 
 **Context:** Staff need each client's outstanding balance without loading every
 sale. The source of truth remains `sales` plus `sale_payments`; computing
@@ -486,3 +486,52 @@ database setting. `DB_MODE` and `DATABASE_URL` are removed.
 install or run time. The dual-backend contract and schema-parity suites are
 replaced by SQLite-only coverage. Existing PostgreSQL data is not migrated
 automatically; moving it would require a one-off export/import outside the app.
+
+## ADR-0027 — Client payment events are append-only
+
+**Status:** Accepted; amends [ADR-0022](#adr-0022--sale-payments-are-a-hard-delete-ledger) for client-level payment events only.
+
+**Context:** `POST /sales/clients/{id}/payments` writes one `sale_payments` row
+per debtor sale but stores no payment event. The receipt ("who paid, when, by
+which method, and which sales it covered") is unrecoverable, and a sale delete
+or a single-row payment delete can silently shred one leg of a batch.
+
+**Decision:**
+
+- Add `client_payments` (client, amount in integer cents, method, `paid_at`,
+  optional `reference`/`note`, `created_at`, `created_by_id`) and a nullable
+  `sale_payments.client_payment_id` with `ON DELETE RESTRICT`. The existing
+  allocation rows stay the ledger; the parent stores no money that is not
+  already in them.
+- One transactional write path. `CreateClientPayment` validates the plan,
+  asserts `sum(plan) == amount`, inserts exactly one parent, then inserts the
+  legs carrying its id, recomputes every affected sale and the client cache.
+  Per-sale and opening payments keep `client_payment_id = NULL` and create no
+  parent.
+- Append-only by policy and trigger: no `UPDATE`/`DELETE` on
+  `client_payments`, no `UPDATE`/`DELETE` on a linked `sale_payments` row.
+  Triggers also abort cross-client allocation and over-allocation. The
+  `amount = SUM(legs)` equality is enforced by the single write path and gated
+  by a reconciliation query because SQLite cannot express it as a `CHECK`.
+- Deletion is blocked when linked: `DELETE /sales/{id}/payments/{payment_id}`
+  returns `409 PAYMENT_LINKED_TO_CLIENT_PAYMENT`, and `DELETE /sales/{id}`
+  returns `409 SALE_HAS_CLIENT_PAYMENTS` before restoring stock. Unlinked
+  per-sale and opening payments keep the ADR-0022 hard delete.
+- `client_payments.client_id` is the client at payment time. Reassigning a
+  sale does not rewrite the event; the historical meaning is intentional.
+- Legacy `sale_payments` rows are not backfilled. There is no reliable
+  grouping key, and a synthetic parent per row would mislabel per-sale and
+  opening payments as client events.
+- Read endpoints are authenticated and paginated: client payment history
+  (`id DESC`) and payment detail with allocations.
+
+**Consequences:** A client payment is now one reconcilable event. A sale that
+received a client-level allocation cannot be deleted until that behavior is
+changed by a later ADR. SQLite runs under the same OS account as the app, so
+these rows are tamper-resistant (permissions plus triggers), **not
+tamper-proof** or accounting-grade; a determined local owner can drop the
+triggers and edit the file. The upgrade path for corrections is a void /
+counter-entry model with reversal records, which needs its own ADR because
+negative amounts conflict with the current `amount > 0` checks. Batch
+idempotency keys remain out of scope; a retried POST still creates a second
+truthful event.

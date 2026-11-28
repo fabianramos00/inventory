@@ -27,8 +27,8 @@ func TestCheckSchemaVersionAcceptsFreshDatabase(t *testing.T) {
 	if err := conn.QueryRow("SELECT max(version_id) FROM goose_db_version").Scan(&version); err != nil {
 		t.Fatal(err)
 	}
-	if version != 4 {
-		t.Fatalf("migrated version = %d, want 4", version)
+	if version != 5 {
+		t.Fatalf("migrated version = %d, want 5", version)
 	}
 }
 
@@ -64,7 +64,7 @@ func TestCheckSchemaVersionRejectsNewerDatabase(t *testing.T) {
 	if err := MigrateSQLite(ctx, conn); err != nil {
 		t.Fatal(err)
 	}
-	for version := int64(5); version <= 8; version++ {
+	for version := int64(6); version <= 8; version++ {
 		if _, err := conn.Exec("INSERT INTO goose_db_version (version_id, is_applied) VALUES (?, 1)", version); err != nil {
 			t.Fatal(err)
 		}
@@ -74,7 +74,7 @@ func TestCheckSchemaVersionRejectsNewerDatabase(t *testing.T) {
 	if !errors.Is(err, ErrIncompatibleSchema) {
 		t.Fatalf("CheckSchemaVersion error = %v, want ErrIncompatibleSchema", err)
 	}
-	for _, want := range []string{"version 5", "newer or different build", "Restore a backup or recreate"} {
+	for _, want := range []string{"version 6", "newer or different build", "Restore a backup or recreate"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Fatalf("error %q does not mention %q", err, want)
 		}
