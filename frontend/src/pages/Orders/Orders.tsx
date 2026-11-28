@@ -121,7 +121,7 @@ export default function Orders() {
             emptyText="No se encontraron pedidos."
             minWidth="640px"
             skeletonRows={5}
-            skeletonColumns={5}
+            skeletonColumns={6}
             stickyFirstColumn
             currentPage={page}
             hasNext={hasNext}
@@ -130,7 +130,8 @@ export default function Orders() {
           >
             <thead>
               <tr>
-                <th scope="col">Pedido</th>
+                <th scope="col" className={styles.colOrder}>Pedido</th>
+                <th scope="col" className={styles.colDate}>Fecha</th>
                 <th scope="col">Proveedor</th>
                 <th scope="col" className="num">Total</th>
                 <th scope="col">Estado</th>
@@ -140,11 +141,18 @@ export default function Orders() {
             <tbody>
               {orders.map(o => (
                 <tr key={o.id}>
-                  <td>
-                    <button className={listStyles.codeLink} onClick={() => navigate(`/orders/${o.id}`)} title="Ver pedido">
+                  <td className={styles.colOrder}>
+                    <button
+                      className={listStyles.identityLink}
+                      onClick={() => navigate(`/orders/${o.id}`)}
+                      title="Ver pedido"
+                      aria-label={`Ver pedido #${o.id}`}
+                    >
                       #{o.id}
                     </button>
-                    <span className={styles.cellSubline}>{formatDate(o.order_date)}</span>
+                  </td>
+                  <td className={styles.colDate}>
+                    <span className={listStyles.dateCell}>{formatDate(o.order_date)}</span>
                   </td>
                   <td><span className={listStyles.customerCell}>{o.provider.name}</span></td>
                   <td className="num"><span className={styles.totalCell}>{formatCurrency(o.total_amount)}</span></td>

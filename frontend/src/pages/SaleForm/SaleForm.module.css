@@ -2,6 +2,13 @@
    used by ProductForm and OrderForm; the sale page needs a fixed rail so the
    receipt total never overflows. */
 
+.paymentOrigin {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+
 /* The page never grows past 1360px, so the products card does not become a
    wide strip on large windows. */
 .salePage {

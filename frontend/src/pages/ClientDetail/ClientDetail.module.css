@@ -10,6 +10,7 @@
   align-self: flex-start;
   gap: 4px;
   min-height: 36px;
+  margin-bottom: 4px;
   padding: 0 8px 0 4px;
   border: none;
   border-radius: var(--radius-control);
@@ -35,7 +36,7 @@
   background-image: var(--glass-sheen);
   border: 1px solid var(--glass-panel-border);
   border-radius: var(--radius-card);
-  box-shadow: var(--glass-panel-highlight);
+  box-shadow: var(--glass-panel-shadow), var(--glass-panel-highlight);
   -webkit-backdrop-filter: var(--glass-panel-filter-sm);
   backdrop-filter: var(--glass-panel-filter-sm);
 }
@@ -69,10 +70,12 @@
   font-size: 12px;
 }
 
-.debtBlock {
+.rail {
   display: flex;
   flex-direction: column;
+  align-items: flex-start;
   gap: 4px;
+  min-width: 0;
 }
 
 .debtLabel {
@@ -103,6 +106,11 @@
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+  margin-top: 8px;
+}
+
+.actionPlaceholder {
+  display: none;
 }
 
 .salesSection {
@@ -113,37 +121,216 @@
 
 .sectionTitle {
   margin: 0;
-  color: var(--ink-1);
+  color: var(--dark-ink-1);
   font-size: 16px;
   font-weight: 600;
+  letter-spacing: -0.005em;
 }
 
 .dateError {
+  align-self: flex-start;
   margin: 0;
+  padding: 2px 8px;
+  border-radius: var(--radius-chip);
+  background: var(--destructive-bg);
   color: var(--destructive-ink);
   font-size: 12px;
   font-weight: 500;
 }
 
+.colSale {
+  width: 84px;
+  min-width: 84px;
+  white-space: nowrap;
+}
+
+.colPayment {
+  width: 84px;
+  min-width: 84px;
+  white-space: nowrap;
+}
+
 .colDate {
-  width: 104px;
+  width: 152px;
+  min-width: 152px;
+  white-space: nowrap;
 }
 
 .colMoney {
   width: 140px;
 }
 
+.colPaymentAmount {
+  width: 144px;
+}
+
+.colMethod {
+  width: 124px;
+}
+
 .colStatus {
   width: 130px;
 }
 
-.colAction {
+.colActions {
   width: 88px;
   white-space: nowrap;
 }
 
 .saleRow {
   cursor: pointer;
+}
+
+.rowActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.paymentAmount {
+  display: block;
+  color: var(--ink-1);
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.paymentCoverage {
+  display: block;
+  color: var(--ink-meta);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.paymentTextCell {
+  min-width: 100px;
+}
+
+.paymentReference,
+.paymentNote {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.paymentReference {
+  color: var(--ink-2);
+  font-size: 14px;
+}
+
+.paymentNote {
+  color: var(--ink-meta);
+  font-size: 12px;
+}
+
+.paymentCards {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.paymentCard {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--table-rule);
+}
+
+.paymentCard:last-child {
+  border-bottom: none;
+}
+
+.paymentCardTop {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+
+.paymentCardLead {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.paymentCardIdentity {
+  color: var(--ink-1);
+  font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.paymentCardDate {
+  color: var(--ink-meta);
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+}
+
+.paymentCardAmount {
+  margin-left: auto;
+  color: var(--ink-1);
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 14px;
+  font-weight: 500;
+  text-align: right;
+}
+
+.paymentCardMeta {
+  margin: 0;
+  color: var(--ink-meta);
+  font-size: 12px;
+}
+
+.paymentCardField {
+  display: flex;
+  gap: 8px;
+  margin: 0;
+  color: var(--ink-2);
+  font-size: 14px;
+}
+
+.paymentCardLabel {
+  flex: 0 0 auto;
+  min-width: 68px;
+  color: var(--ink-meta);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.paymentCardValue {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.paymentCardAction {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.skeletonCardShort,
+.skeletonCardLong,
+.skeletonCardMeta {
+  height: 12px;
+  border-radius: var(--radius-chip);
+  background: var(--skeleton-bg);
+}
+
+.skeletonCardShort {
+  width: 120px;
+}
+
+.skeletonCardLong {
+  width: 96px;
+}
+
+.skeletonCardMeta {
+  width: 60%;
 }
 
 .debtCell {
@@ -167,28 +354,6 @@
   color: var(--success-ink);
 }
 
-.viewButton {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  min-height: 32px;
-  padding: 0 10px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-control);
-  background: transparent;
-  color: var(--ink-2);
-  font-family: var(--font-sans);
-  font-size: 12px;
-  font-weight: 500;
-  cursor: pointer;
-}
-
-.viewButton:hover {
-  background: var(--surface-hover);
-  color: var(--ink-1);
-  border-color: var(--border-strong);
-}
-
 .emptyPanel {
   display: flex;
   flex-direction: column;
@@ -198,7 +363,7 @@
   background-color: var(--glass-panel-bg);
   border: 1px solid var(--glass-panel-border-soft);
   border-radius: var(--radius-card);
-  box-shadow: var(--glass-panel-highlight);
+  box-shadow: var(--glass-panel-shadow), var(--glass-panel-highlight);
 }
 
 .emptyTitle {
@@ -213,7 +378,7 @@
 .skeletonLineShort {
   height: 14px;
   border-radius: 4px;
-  background: var(--skeleton-bg, var(--surface-muted));
+  background: var(--skeleton-bg);
 }
 
 .skeletonLineWide {
@@ -229,21 +394,34 @@
   width: min(220px, 40%);
 }
 
-@media (min-width: 900px) {
+.skeletonAmount {
+  width: 96px;
+  height: 28px;
+  border-radius: 4px;
+  background: var(--skeleton-bg);
+}
+
+@media (min-width: 1024px) {
   .headerCard {
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr) max-content;
     align-items: start;
     gap: 24px;
   }
 
-  .debtBlock {
+  .rail {
     align-items: flex-end;
+    justify-self: end;
     text-align: right;
   }
 
   .headerActions {
-    grid-column: 1 / -1;
     justify-content: flex-end;
+  }
+
+  .actionPlaceholder {
+    display: inline-flex;
+    visibility: hidden;
+    pointer-events: none;
   }
 }
 
@@ -256,8 +434,7 @@
     min-height: 44px;
   }
 
-  .headerActions button,
-  .viewButton {
+  .headerActions button {
     min-height: 44px;
   }
 

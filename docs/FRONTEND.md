@@ -253,6 +253,8 @@ change the payload, the validation or the derived `payment_status` badge.
   - `['sale', id]`, `['saleItems', id]`, `['salePayments', id]`
   - `['orders', ...]`, `['order', id]`, `['orderItems', id]`
   - `['clients', ...]`, `['client', id]`, `['providers', ...]`, `['users', ...]`
+  - `['clientPayments', clientId, { page, limit }]`,
+    `['clientPayment', clientId, paymentId]`
   - `['dashboardSummary']`, `['dashboardTrend']`, `['dashboardTopProducts']`,
     `['dashboardOrderStatus']`, `['dashboardLowStock']`,
     `['dashboardTopDebtors']`
@@ -274,7 +276,8 @@ change the payload, the validation or the derived `payment_status` badge.
   `['dashboardLowStock']`. Item mutations also invalidate `['sale', id]` and
   `['saleItems', id]`. Client create/edit/delete invalidates `['clients']`; a
   client edit also invalidates `['client', id]`. Client-level payments
-  invalidate `['clients']`, `['client', id]`, `['sales']`, `['salesStats']`,
+  invalidate `['clients']`, `['clientPayments', id]`, `['client', id]`,
+  `['sales']`, `['salesStats']`,
   the affected `['sale', id]`, `['saleItems', id]`, and
   `['salePayments', id]` prefixes, plus the dashboard keys. See
   [Client detail and client payments](#client-detail-and-client-payments).
@@ -296,16 +299,37 @@ change the payload, the validation or the derived `payment_status` badge.
   stays `null` only for fully paid anonymous sales. The create form shows the
   derived status as a read-only badge and does not offer a manual override.
 - Sale detail hides `Pagar` when `debt_amount` is 0 or the sale is paid. The
-  payment history renders date/time (`DD/MM/YYYY`, 24h), method, registering
-  user, and amount. Legacy payments may have `payment_method` or
+  payment history renders date/time (`DD/MM/YYYY HH:mm`, `America/Bogota`),
+  method, registering user, and amount. The details card `Fecha` uses the same
+  `DD/MM/YYYY HH:mm` value as the sales register. Legacy payments may have `payment_method` or
   `created_by` as `null`; the history and delete confirmation then render
-  `Sin especificar` and `Sin usuario`, never the raw value. Payment delete
-  errors keep the confirmation open and surface through the modal's error
-  box. Sale edit sends only `client_id` (explicit `null` when cleared); it
+  `Sin especificar` and `Sin usuario`, never the raw value. A row with a
+  non-null `client_payment_id` shows the chip `Pago de deuda #{id}` as the
+  second line of the date cell and a `Ver pago` action instead of the delete
+  control; it opens `ClientPaymentDetailModal` with the sale's `client_id` and
+  that payment id. When the linked sale has no client, the chip renders and
+  the action is omitted. Direct and legacy rows keep the date line and the
+  `Eliminar pago` action. The action column is pinned to the right edge of
+  the scrolling table. Payment delete errors keep the confirmation open and
+  surface through the modal's error box. A `409`
+  `PAYMENT_LINKED_TO_CLIENT_PAYMENT` shows `Este pago forma parte de un pago
+  de deuda y no se puede eliminar.`; a `409 SALE_HAS_CLIENT_PAYMENTS` shows
+  `Esta venta tiene pagos de deuda asociados; no se puede eliminar.` Neither
+  path retries, writes, or navigates away. Sale edit sends only `client_id`
+  (explicit `null` when cleared); it
   never sends `amount_paid` or `payment_method`. The edit details card
   shows `Cliente`, `Estado entrega`, `Registrado por` and `Fecha`; the
   payment status stays in the page title badge and the amounts stay in the
   receipt, so nothing is duplicated.
+- The sales list uses separate `Venta` and `Fecha` columns: `#<id>` at 84px
+  (sticky) and `DD/MM/YYYY HH:mm` (`America/Bogota`) at 152px. The `Venta`
+  header carries the noun. The same id/date pair is used in the client sales
+  table. The table minimum is 940px, so it scrolls inside its card below a
+  974px content width and never scrolls the page.
+- Identifier rule: a table header carries the entity noun and the cell shows
+  `#<id>`. Composed/non-table contexts keep the noun (`Venta #<id>`,
+  `Pago de deuda #<id>`, `Pedido #<id>`): breadcrumb, receipt meta, modal
+  subline, relation badge, delete confirmation, and accessible name.
 - Sales date inputs emit `YYYY-MM-DD`; `useSales` converts `start_date` to
   the Bogota start of day and `end_date` to the inclusive Bogota end of day
   as RFC 3339 instants before calling the API. `useOrders` applies the same
@@ -318,6 +342,9 @@ change the payload, the validation or the derived `payment_status` badge.
   `{ product_id, quantity, unit_cost, supplier_sku? }`; item update sends
   `{ quantity, unit_cost, supplier_sku }` and sends `null` to clear
   `supplier_sku`; item delete uses the item id.
+- The orders list uses separate `Pedido` and `Fecha` columns: `#<id>` at 84px
+  and `DD/MM/YYYY` at 104px. Orders keep date-only display; their filters stay
+  date-only.
 - Create/delete order invalidates `['orders']` and the dashboard keys. A
   details update invalidates `['order', id]`, `['orders']`, and the dashboard
   keys. Moving an order to `received` also invalidates `['product']` (detail
@@ -351,26 +378,87 @@ change the payload, the validation or the derived `payment_status` badge.
   debt remains and disappears at zero. The trigger is `Pagar deuda de <name>`
   for assistive technology, and focus returns to `Pagar` if debt remains or to
   the `role="status"` success message when the action disappears.
-- The header carries identity/contact and `Editar cliente` (ghost) and
-  `Pagar deuda` (the only near-black primary) while debt is above zero. Editing
-  reuses `CreateFormModal` with `CLIENT_FIELDS` and invalidates `['client', id]`
-  and `['clients']`.
+- The identity card carries `Volver a clientes` above the client name, as the
+  first tab stop, then identity/contact. From 1024px the balance and actions
+  form one right-hand rail: `Saldo pendiente`, the amount, then
+  `Editar cliente` (ghost with a pencil) and `Pagar deuda` (the only
+  near-black primary) while debt is above zero, right-aligned with 12px above
+  the actions and an 8px gap between buttons. Below 1024px the card is one
+  column in the order identity, balance, actions; below 768px each action is
+  full width and 44px tall. At zero the amount reads `Sin deuda` and
+  `Pagar deuda` is removed from the tab order and accessibility tree; its
+  width stays reserved so `Editar cliente` keeps the same position. Editing
+  reuses `CreateFormModal` with `CLIENT_FIELDS` and invalidates
+  `['client', id]` and `['clients']`. After a payment the notice takes focus;
+  dismissing it returns focus to `Editar cliente`, never `<body>`. The clients
+  list card prefixes the cédula with `CC`.
+- `Ventas del cliente` and `Historial de pagos` are page-level `h2` headings on
+  the shell, in `--dark-ink-1`, above the filter bar and the table card. Each
+  `<section>` is named from its heading. The not-found state promotes
+  `Cliente no encontrado` to the `h1`.
 - `Ventas del cliente` reuses `useSales` with `client_id`, newest first and
   cursor paginated. Filters are payment status (`Todas`, `Pendiente`,
   `Parcial`, `Pagada`), delivery status (`Todos`, `Pendiente`, `Parcial`,
   `Entregado`), and `Desde`/`Hasta`; each change resets to page 1. An inverted
-  date range shows the inline Spanish error and the list ignores both dates
-  until corrected.
-- Columns are `Fecha`, `Total`, `Pagado`, `Saldo`, `Estado pago`,
-  `Estado entrega`, and `Ver`. `Ver` and a row click open `/sales/:id`; the
-  client page has no per-row payment action.
+  date range shows the inline Spanish error as a destructive chip
+  (`--destructive-bg` / `--destructive-ink`, `role="alert"`) and the list
+  ignores both dates until corrected.
+- Columns are `Venta` (`#<id>`, 84px, sticky), `Fecha`
+  (`DD/MM/YYYY HH:mm`, 152px), `Total`, `Pagado`, `Saldo`, `Estado pago`,
+  `Estado entrega`, and `Ver`. The number is a control and the whole row is
+  also clickable. `Ver` and a row click open `/sales/:id`; the client page has
+  no per-row payment action. The table minimum is 920px; at a 1024px window
+  the content width is 718px, so the table scrolls inside its card (920px) and
+  never scrolls the page. At 1280px the 974px content width fits without
+  scroll.
+- `Historial de pagos` reads `GET /sales/clients/{id}/payments` through
+  `useClientPayments` with `CLIENT_PAYMENT_PAGE_LIMIT` (10), ordered `id DESC`
+  and paginated by page. Columns are `Pago` (`#<id>`, 84px, sticky), `Fecha`
+  (`paid_at` as `DD/MM/YYYY HH:mm`, 152px), `Monto` (144px,
+  right-aligned tabular), `Método` (124px), `Referencia / nota` (flexible,
+  100px minimum), and `Ver` (80px). `Monto` carries a second line with
+  `allocation_count`: `2 ventas cubiertas` / `1 venta cubierta` /
+  `0 ventas cubiertas`. The free-text cell stacks
+  `Referencia` on the 14px line over `Nota` on the 12px line; each line is
+  clipped with an ellipsis and a `title` holding the full value, and both
+  values stay in the DOM. A note without a reference takes the 14px line; a
+  payment with neither renders `—`. The table uses fixed layout, a 704px
+  minimum, and pins both the id column and the `Ver` action column. It fits
+  the 718px content width at a 1024px window and the 974px width at 1280px
+  without horizontal scroll; below 1024px the table is replaced by payment
+  cards (the number `Pago de deuda #<id>` as plain text and the amount on the
+  first line, the timestamp below it, `Método · N ventas cubiertas` next,
+  `Referencia`/`Nota` as
+  wrapping label/value lines omitted when empty, and a 44px `Ver` button).
+  Pagination is identical in both modes. Both client tables pin their first
+  and action columns. The empty state is `Este cliente aún no tiene pagos.`;
+  a failed load shows `No se pudieron cargar los pagos.` with `Reintentar`.
+- Empty and error table states render bare inside the table card; the shared
+  `DataTable` draws no second panel. Loading skeleton bars use `--skeleton-bg`;
+  in card mode the skeleton is three payment-shaped cards.
+- `Ver` opens `ClientPaymentDetailModal`, which reads
+  `GET /sales/clients/{id}/payments/{payment_id}` through
+  `useClientPaymentDetail`. The summary starts with `Cliente` (the name is
+  passed in by the caller, never fetched) followed by amount, method, payment
+  date, registering user, reference and note. The modal subline reads
+  `Pago de deuda #<id>`, the same string as the badge that opened it. The
+  `Aplicado a` heading carries
+  the `N ventas · {suma}` line computed from the allocations, then a table
+  with `Venta` header, `#id` cells, `Monto aplicado`, and `Acciones` (no date
+  column, because
+  every allocation shares the payment instant). `Ver venta` has the accessible
+  name `Ver venta #{id}` and closes the modal to navigate to `/sales/:id`. A
+  payment with no allocations shows `Este pago no tiene ventas aplicadas.`
 - `ClientPaymentModal` calls
-  `POST /sales/clients/{id}/payments` with `{ amount, payment_method }` from
-  `Pagar todo` (fixed to the remaining debt) or `Pago parcial`. It shows the
-  remaining-debt preview, the oldest-first note, inline `role="alert"`
-  validation, keeps the values on API error, and disables submit while
-  pending. The page reports success through an inline `role="status"` and
-  refreshes the client, list, affected sales, stats, and dashboard keys.
+  `POST /sales/clients/{id}/payments` with `{ amount, payment_method }` plus
+  optional `reference` (max 255) and `note` (max 1000) from
+  `Pagar todo` (fixed to the remaining debt) or `Pago parcial`. Empty
+  reference/note are omitted from the payload, not sent as empty strings. It
+  shows the remaining-debt preview, the oldest-first note, inline
+  `role="alert"` validation, keeps the values on API error, and disables
+  submit while pending. The page reports success through an inline
+  `role="status"` and refreshes the client, payment history, list, affected
+  sales, stats, and dashboard keys.
 - The sale form requires a client when `amount_paid < total`; otherwise it
   shows `Una venta con saldo pendiente requiere un cliente.` next to the client
   field and focuses that control. Editing a sale with debt cannot clear the
@@ -491,6 +579,19 @@ formatter tests.
 
 Commands and coverage live in [TESTING.md](TESTING.md). Every bug fix leaves a
 regression test.
+
+### Verification tiers
+
+The full battery is a batch gate, not a per-tweak ritual; E2E is the expensive
+part and only earns its cost on flow changes. Match the check to the blast
+radius:
+
+| Change | Required checks |
+|---|---|
+| Copy, CSS, class names, spacing, icons | `vitest run` on the touched test files, `tsc -b`, `eslint` on changed files. No build, no E2E. |
+| Component behavior (state, props, hooks) | Full `vitest run` + `tsc -b`. No E2E. |
+| Routes, flows, API contracts, data rendering | Full `vitest run` + `pnpm build` + the relevant E2E spec. |
+| Before commit (once per batch) | Full `vitest run` + `pnpm build` + full `pnpm test:e2e` + `git diff --check`. |
 
 ## Boundaries
 

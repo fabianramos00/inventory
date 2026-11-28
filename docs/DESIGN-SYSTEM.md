@@ -59,6 +59,10 @@ migrated. Do not add a second token for a value that already exists.
 Glass panels share one soft shadow. Dropdowns and modals are the only
 floating surfaces.
 
+Text directly on the shell uses `--dark-ink-1`/`--dark-ink-2`. `--ink-*` is
+valid only on a light glass panel, a control, or a table header. No section
+heading, control, or message sits on the shell in `--ink-*`.
+
 ## Accent
 
 Yellow is limited to:
@@ -83,6 +87,10 @@ options, KPI values, or filled page buttons.
 
 Pending is never red. Debt money is red only when greater than zero.
 
+Amber text uses `--warning-ink` (`#A34708`), which is AA on `--warning-bg` and
+on the translucent table card. Do not use it for bare text on the shell; that
+surface takes the dark ink scale.
+
 ## Layout
 
 ### Desktop
@@ -95,6 +103,14 @@ Pending is never red. Debt money is red only when greater than zero.
 - Collapse state persists in `localStorage.sidebarCollapsed`.
 - Main content sits above the ambient layers and never causes page-level
   horizontal scroll.
+
+### Titled, filtered table section
+
+A page-level section heading sits on the shell in `--dark-ink-1` (16px / 600),
+above the glass filter bar, above an untitled table card. Do not move the
+heading into the card while the filter bar stays outside: the filters would
+then sit above the title of the thing they filter. The heading → filter bar →
+table order is the documented anatomy.
 
 ### Mobile / narrow window
 
@@ -136,10 +152,55 @@ Pending is never red. Debt money is red only when greater than zero.
 - Hover: `--table-row-hover`.
 - Numbers: right-aligned, tabular.
 - Two-line cells: 14px ink + 12px meta.
-- Pinned first column: solid `--table-pinned-bg`, right rule.
+- Identity column: a dedicated id column, not a stacked id + date cell. When
+  the column header already names the entity, the cell shows `#<id>` (`Venta`
+  header + `#123`); the header carries the noun, so the cell does not repeat
+  it. A composed cell with no entity header keeps the noun. The line is 14px /
+  500 `--ink-1`, tabular, no underline at rest, `--ink-3` underline on
+  hover/`focus-visible` with `text-underline-offset: 2px`. The number is a
+  real `button`, never text with a click handler. When the row also navigates,
+  the control stops propagation so one activation produces one route.
+- Date column: its own cell. `DD/MM/YYYY HH:mm` at 12px DM Mono `--ink-meta`,
+  `white-space: nowrap`, 152px. Date-only `DD/MM/YYYY` uses the same type at
+  104px. Never stack the date under the id.
+- Column sizing: a column is as wide as its longest line plus 32px padding.
+  The id column is 84px; the timestamp column is 152px; the date-only column
+  is 104px.
+- Pinned first column: solid `--table-pinned-bg`, right rule. The pinned
+  column is the id column, never the date column.
 - Stock: 3px `StockMeter` above the minimum line.
-- Loading: static grey skeleton bars, no pulse.
-- Empty/error: keep the frame; show a message and a retry action.
+- Loading: static `--skeleton-bg` bars, no pulse. The bar must stay visible on
+  the card, not merge with it.
+- Empty/error: keep the frame; show a message and a retry action. When the
+  table already sits inside a card, the state renders bare inside that frame —
+  never a second panel with its own border, radius, and background.
+- A timestamp (`DD/MM/YYYY HH:mm`) is one line at 12px DM Mono and needs a
+  152px column; a table with free-text columns keeps a 1040px minimum so they
+  are not squeezed. Timestamps never wrap or split into a date line and a
+  time line.
+
+## Identifiers
+
+One noun per entity, number after `#`, no zero padding. The noun lives in the
+column header when there is one; composed and non-table contexts carry it in
+the string.
+
+| Context | Visible string |
+|---|---|
+| Table with an entity header | header `Venta` + cell `#123` |
+| Table with an entity header | header `Pago` + cell `#7` |
+| Table with an entity header | header `Pedido` + cell `#45` |
+| Breadcrumb, receipt, modal subline, badge, confirmation, accessible name | `Venta #123`, `Pago de deuda #7`, `Pedido #45` |
+| Client | name plus `CC <cédula>`; no record number |
+| Sale payment ledger row | no number surfaced |
+
+- A table cell shows `#<id>` only when its column header already names the
+  entity; header + cell read as `Venta #123`. Tables use separate id and
+  `Fecha` columns, never a stacked id + date cell.
+- A composed/non-table context uses the noun: detail breadcrumb, receipt meta,
+  modal subline, relation badge, delete confirmation, and accessible name.
+- A bare `#7` outside a labeled table, or a second synonym (`Pago #7`), is a
+  defect. The payment is `Pago de deuda #7` wherever the noun is present.
 
 ## Card list rows
 
@@ -151,6 +212,29 @@ Pending is never red. Debt money is red only when greater than zero.
   link in the header is the navigation affordance.
 - No card-level total when the aggregate already lives in a KPI on the same
   page: the amount appears exactly once.
+
+### Card header with a value rail
+
+Use when a card's primary action acts on a single value (the client balance).
+
+- Two columns at ≥1024px: fluid identity left (min 0), `max-content` right
+  rail; 24px gap; top-aligned.
+- The rail stacks label (12px / 500 `--ink-meta`), value (30px / 500 DM Mono,
+  tabular, `clamp(22px, 4vw, 30px)`), then actions 12px below the value.
+  Actions sit in one row with an 8px gap, right-aligned. The action row's
+  right edge and the value's right edge share one line at the card padding.
+- Action order is secondary first, primary last: ghost + icon (`Pencil` +
+  `Editar cliente`) then the filled near-black primary (`Pagar deuda`). The
+  icon + label pairing is allowed for in-card ghost actions.
+- Below 1024px the card is one column in the order identity, value, actions;
+  actions stay left-aligned in a row and become full-width 44px buttons below
+  768px.
+- When the value settles and the primary action no longer applies, remove it
+  from the interaction and accessibility tree (never disable it) but reserve
+  its width, so the remaining action keeps its horizontal and vertical
+  position and nothing jumps.
+- Loading mirrors the shape: identity lines left, one value-shaped bar
+  (96 × 28) right, no button placeholders.
 
 ## KPI strip
 
@@ -202,6 +286,14 @@ Dialogs:
 - Focus trap, Escape, initial focus, focus restore.
 - Scrim uses `--scrim`; no app-wide backdrop blur.
 - Close button has `aria-label="Cerrar"`.
+- Header: title block top-aligned with the close button (`align-items:
+  flex-start`); `padding-bottom: 12px`, `margin-bottom: 20px`, 1px `--rule`
+  divider. Subline: `margin-top: 4px`, `line-height: 18px`. The 20px margin is
+  the only space between the divider and the first content block; never add
+  `padding-top` to the body.
+- Height: `max-height: calc(100vh - 32px)` with `overflow-y: auto` so the
+  dialog never exceeds the 16px scrim padding; the header scrolls with the
+  content.
 
 ## Pages
 
@@ -246,6 +338,9 @@ columns, empty copy, and button names. UI copy stays Spanish.
 - Currency COP: `$ 1.234,56`.
 - Dates: `DD/MM/YYYY`.
 - Times: 24-hour, `HH:mm`.
+- Timestamps display in `America/Bogota` on every machine. Sales and payments
+  show `DD/MM/YYYY HH:mm`; orders and clients show `DD/MM/YYYY`. Formatting
+  lives in `frontend/src/lib/utils.ts`.
 - Numbers: `.` thousands, `,` decimals.
 - Empty values: `—`.
 - UI labels stay Spanish: Guardar, Cancelar, Editar, Eliminar, Cerrar.

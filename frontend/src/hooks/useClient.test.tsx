@@ -66,6 +66,7 @@ describe('useClient', () => {
 
     for (const queryKey of [
       ['clients'],
+      ['clientPayments'],
       ['sales'],
       ['salesStats'],
       ['dashboardSummary'],

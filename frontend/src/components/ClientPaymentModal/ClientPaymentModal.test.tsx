@@ -7,6 +7,7 @@ import type { ClientPaymentResult } from '@/types'
 
 function result(overrides: Partial<ClientPaymentResult> = {}): ClientPaymentResult {
   return {
+    payment_id: 7,
     client_id: 12,
     amount: 150,
     remaining_debt: 0,
@@ -83,6 +84,33 @@ describe('ClientPaymentModal', () => {
     submit()
     expect(await screen.findByText('Usa máximo dos decimales.')).toBeTruthy()
     expect(onSubmit).not.toHaveBeenCalled()
+  })
+
+  it('warns against card and bank data on free-text fields', () => {
+    renderModal()
+
+    const hint = screen.getByText('No incluya datos de tarjeta ni de cuenta bancaria.')
+    expect(hint.id).toBeTruthy()
+    for (const label of ['Referencia (opcional)', 'Nota (opcional)']) {
+      expect(screen.getByLabelText(label).getAttribute('aria-describedby')).toBe(hint.id)
+    }
+  })
+
+  it('submits the optional reference and note, trimming blanks', async () => {
+    const onSubmit = vi.fn().mockResolvedValue(result())
+    renderModal({ onSubmit })
+
+    chooseMethod('Efectivo')
+    fireEvent.change(screen.getByLabelText('Referencia (opcional)'), { target: { value: '  Ref 8891  ' } })
+    fireEvent.change(screen.getByLabelText('Nota (opcional)'), { target: { value: 'Abono de noviembre' } })
+    submit()
+
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledWith({
+      amount: 150,
+      payment_method: 'cash',
+      reference: 'Ref 8891',
+      note: 'Abono de noviembre',
+    }))
   })
 
   it('requires a payment method', async () => {

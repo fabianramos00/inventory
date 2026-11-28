@@ -1,11 +1,37 @@
+const DISPLAY_TIME_ZONE = 'America/Bogota'
+
+function parseDisplayDate(iso: string | null | undefined) {
+  if (!iso) return null
+  const date = new Date(iso)
+  return Number.isNaN(date.getTime()) ? null : date
+}
+
 export function formatDate(iso: string) {
-  return new Date(iso).toLocaleDateString('es-CO', { day: '2-digit', month: '2-digit', year: 'numeric' })
+  const date = parseDisplayDate(iso)
+  if (!date) return '—'
+  return date.toLocaleDateString('es-CO', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    timeZone: DISPLAY_TIME_ZONE,
+  })
 }
 
 export function formatDateTime(iso: string) {
-  const date = new Date(iso)
-  const day = date.toLocaleDateString('es-CO', { day: '2-digit', month: '2-digit', year: 'numeric' })
-  const time = date.toLocaleTimeString('es-CO', { hour: '2-digit', minute: '2-digit', hour12: false })
+  const date = parseDisplayDate(iso)
+  if (!date) return '—'
+  const day = date.toLocaleDateString('es-CO', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    timeZone: DISPLAY_TIME_ZONE,
+  })
+  const time = date.toLocaleTimeString('es-CO', {
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+    timeZone: DISPLAY_TIME_ZONE,
+  })
   return `${day} ${time}`
 }
 

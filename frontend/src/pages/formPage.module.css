@@ -1069,6 +1069,22 @@
   white-space: nowrap;
 }
 
+.historyAction {
+  position: sticky;
+  right: 0;
+  z-index: 2;
+  background: var(--table-pinned-bg);
+  border-left: 1px solid var(--table-rule);
+}
+
+.historyTable th.historyAction {
+  z-index: 3;
+}
+
+.historyTable tbody tr:hover td.historyAction {
+  background: var(--table-pinned-hover-bg);
+}
+
 .historyDelete {
   display: inline-flex;
   align-items: center;
@@ -1184,6 +1200,12 @@
   .historyDelete {
     width: 44px;
     height: 44px;
+  }
+
+  .historyAction {
+    position: static;
+    background: transparent;
+    border-left: none;
   }
 }
 

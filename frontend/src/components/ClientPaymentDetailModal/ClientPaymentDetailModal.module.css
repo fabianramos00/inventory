@@ -1,0 +1,244 @@
+.backdrop {
+  position: fixed;
+  inset: 0;
+  background: var(--scrim);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  z-index: 100;
+  animation: scrimIn var(--motion-slow) var(--ease-out);
+}
+
+@keyframes scrimIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.modal {
+  width: 100%;
+  max-width: 640px;
+  max-height: calc(100vh - 32px);
+  overflow-y: auto;
+  padding: var(--card-pad);
+  border: 1px solid var(--glass-panel-border);
+  border-radius: var(--radius-modal);
+  background: var(--glass-overlay-bg);
+  box-shadow: var(--glass-panel-highlight), var(--glass-overlay-shadow);
+  -webkit-backdrop-filter: var(--glass-overlay-filter);
+  backdrop-filter: var(--glass-overlay-filter);
+  animation: modalIn var(--motion-slow) var(--ease-out);
+}
+
+@keyframes modalIn {
+  from { opacity: 0; transform: scale(0.98); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+.header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 20px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--rule);
+}
+
+.title {
+  margin: 0;
+  color: var(--ink-1);
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.subline {
+  margin: 4px 0 0;
+  color: var(--ink-2);
+  font-size: 14px;
+  line-height: 18px;
+}
+
+.closeButton {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+  border: none;
+  border-radius: var(--radius-control);
+  background: none;
+  color: var(--ink-meta);
+  cursor: pointer;
+}
+
+.closeButton:hover {
+  background: var(--surface-hover);
+  color: var(--ink-1);
+}
+
+.summary {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0 0 18px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface-muted);
+}
+
+.summary div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.summary dt {
+  color: var(--ink-meta);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.summary dd {
+  margin: 0;
+  color: var(--ink-1);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.sectionTitle {
+  margin: 0 0 2px;
+  color: var(--ink-1);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.allocationsMeta {
+  margin: 0 0 8px;
+  color: var(--ink-meta);
+  font-size: 12px;
+}
+
+.allocationsEmpty {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: 14px;
+}
+
+.tableWrapper {
+  overflow-x: auto;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+
+.table th {
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--rule);
+  background: var(--table-head-bg);
+  color: var(--ink-meta);
+  font-size: 12px;
+  font-weight: 500;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.table td {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--rule);
+  color: var(--ink-1);
+  vertical-align: middle;
+}
+
+.table tr:last-child td {
+  border-bottom: none;
+}
+
+.amount {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.state {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 16px 0;
+  color: var(--ink-2);
+  font-size: 14px;
+}
+
+.state p {
+  margin: 0;
+}
+
+.error {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--destructive-ink);
+  border-radius: var(--radius-control);
+  background: var(--destructive-bg);
+  color: var(--destructive-ink);
+  font-size: 14px;
+}
+
+.error p {
+  margin: 0;
+}
+
+.spinner {
+  composes: spinner from global;
+}
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 14px;
+  margin-top: 14px;
+  border-top: 1px solid var(--rule);
+}
+
+@media (max-width: 767px) {
+  .modal {
+    background: var(--glass-popover-bg);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  .summary {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .closeButton {
+    width: 44px;
+    height: 44px;
+  }
+
+  .actions button {
+    width: 100%;
+    min-height: 44px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .backdrop,
+  .modal {
+    animation: none;
+  }
+}

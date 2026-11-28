@@ -92,8 +92,9 @@ describe('Sales list', () => {
     expect(headers).toEqual(['Venta', 'Fecha', 'Cliente', 'Total / Cobro', 'Estado pago', 'Entrega', 'Usuario', 'Acciones'])
 
     const row = screen.getByText('Carlos Ruiz').closest('tr')!
-    expect(within(row).getByRole('button', { name: 'Ver venta #1' })).toBeTruthy()
-    expect(within(row).getByText('15/01/2026')).toBeTruthy()
+    const identity = within(row).getByRole('button', { name: 'Ver venta #1' })
+    expect(identity.textContent).toBe('#1')
+    expect(within(row).getByText('15/01/2026 07:00')).toBeTruthy()
     expect(within(row).getByText('Parcial')).toBeTruthy()
     expect(within(row).getByText('Pendiente')).toBeTruthy()
 
@@ -135,6 +136,17 @@ describe('Sales list', () => {
 
     await waitFor(() => expect(mocks.getUserOptions).toHaveBeenCalledWith(expect.objectContaining({ skip: 0 })))
     expect(mocks.getUsers).not.toHaveBeenCalled()
+  })
+
+  it('shows a dash on the timestamp line when a sale has no created_at', () => {
+    mocks.useSales.mockImplementation(() => baseResult({
+      sales: [sale({ created_at: null })],
+    }))
+    renderSales()
+
+    const row = screen.getByText('Carlos Ruiz').closest('tr')!
+    expect(within(row).getByRole('button', { name: 'Ver venta #1' }).textContent).toBe('#1')
+    expect(within(row).getByText('—')).toBeTruthy()
   })
 
   it('renders a sale whose creator is null without crashing', () => {

@@ -190,7 +190,7 @@ export default function Clients() {
                       >
                         {c.name}
                       </a>
-                      {c.identity_card && <div className={styles.clientIdCard}>ID: {c.identity_card}</div>}
+                      {c.identity_card && <div className={styles.clientIdCard}>CC {c.identity_card}</div>}
                     </div>
                   </div>
                   <div className={styles.cardActions}>

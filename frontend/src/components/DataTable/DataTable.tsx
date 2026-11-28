@@ -22,6 +22,10 @@ interface DataTableProps {
   skeletonRows?: number
   skeletonColumns?: number
   stickyFirstColumn?: boolean
+  stickyLastColumn?: boolean
+  fixedLayout?: boolean
+  cardList?: ReactNode
+  cardSkeleton?: ReactNode
 }
 
 export default function DataTable({
@@ -42,15 +46,22 @@ export default function DataTable({
   skeletonRows,
   skeletonColumns = 5,
   stickyFirstColumn = false,
+  stickyLastColumn = false,
+  fixedLayout = false,
+  cardList,
+  cardSkeleton,
 }: DataTableProps) {
+  const tableClass = `data-table${stickyFirstColumn ? ' sticky-first' : ''}${stickyLastColumn ? ' sticky-last' : ''}`
+  const tableStyle = {
+    ...(minWidth ? { minWidth } : {}),
+    ...(fixedLayout ? { tableLayout: 'fixed' as const } : {}),
+  }
+
   if (loading) {
     if (skeletonRows && skeletonRows > 0) {
-      return (
+      const skeleton = (
         <div className={styles.skeletonContainer}>
-          <table
-            className={`data-table ${stickyFirstColumn ? 'sticky-first' : ''}`}
-            style={minWidth ? { minWidth } : undefined}
-          >
+          <table className={tableClass} style={tableStyle}>
             <thead>
               <tr>
                 {Array.from({ length: skeletonColumns }).map((_, i) => (
@@ -72,6 +83,15 @@ export default function DataTable({
           </table>
         </div>
       )
+      if (cardSkeleton) {
+        return (
+          <div className={styles.cardAware}>
+            <div className={styles.tableOnly}>{skeleton}</div>
+            <div className={styles.cardOnly}>{cardSkeleton}</div>
+          </div>
+        )
+      }
+      return skeleton
     }
     return (
       <div className={styles.loadingState}>
@@ -82,7 +102,7 @@ export default function DataTable({
   }
 
   if (error) {
-    return <ErrorState message={errorText} onRetry={onRetry} />
+    return <ErrorState message={errorText} onRetry={onRetry} bare />
   }
 
   if (empty) {
@@ -100,24 +120,37 @@ export default function DataTable({
     onPageChange !== undefined &&
     hasNext !== undefined
 
+  const table = (
+    <div className={styles.tableScroll}>
+      <table className={tableClass} style={tableStyle}>
+        {children}
+      </table>
+    </div>
+  )
+
+  const pagination = hasPagination && (
+    <Pagination
+      currentPage={currentPage}
+      hasNext={hasNext}
+      onPageChange={onPageChange}
+      isLoading={isPaginationLoading}
+    />
+  )
+
+  if (cardList) {
+    return (
+      <div className={styles.cardAware}>
+        <div className={styles.tableOnly}>{table}</div>
+        <div className={styles.cardOnly}>{cardList}</div>
+        {pagination}
+      </div>
+    )
+  }
+
   return (
     <>
-      <div className={styles.tableScroll}>
-        <table
-          className={`data-table ${stickyFirstColumn ? 'sticky-first' : ''}`}
-          style={minWidth ? { minWidth } : undefined}
-        >
-          {children}
-        </table>
-      </div>
-      {hasPagination && (
-        <Pagination
-          currentPage={currentPage}
-          hasNext={hasNext}
-          onPageChange={onPageChange}
-          isLoading={isPaginationLoading}
-        />
-      )}
+      {table}
+      {pagination}
     </>
   )
 }

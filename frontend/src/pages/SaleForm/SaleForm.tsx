@@ -1,12 +1,12 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { createPortal } from 'react-dom'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { ChevronLeft, Search, X, Loader, Package, Plus, Pencil, Check, Trash2, Wallet } from 'lucide-react'
 import { useQueryClient } from '@tanstack/react-query'
 import styles from '../formPage.module.css'
 import saleStyles from './SaleForm.module.css'
 import { salesApi } from '@/lib/api/sales'
-import { getAPIErrorMessage } from '@/lib/apiError'
+import { getAPIErrorMessage, getApiErrorCode } from '@/lib/apiError'
 import { clientsApi } from '@/lib/api/clients'
 import { inventoryApi } from '@/lib/api/inventory'
 import CreateFormModal from '@/components/CreateFormModal/CreateFormModal'
@@ -14,11 +14,12 @@ import ConfirmDeleteModal from '@/components/ConfirmDeleteModal/ConfirmDeleteMod
 import SearchSelect from '@/components/SearchSelect/SearchSelect'
 import Dropdown from '@/components/Dropdown/Dropdown'
 import SalePaymentModal from '@/components/SalePaymentModal/SalePaymentModal'
+import ClientPaymentDetailModal from '@/components/ClientPaymentDetailModal/ClientPaymentDetailModal'
 import InlineNotice from '@/components/InlineNotice/InlineNotice'
 import NumericInput from '@/components/NumericInput/NumericInput'
 import DiscardChangesModal from './DiscardChangesModal'
 import { paymentStatusLabel, paymentStatusBadge, deliveryStatusLabel, deliveryStatusBadge, paymentMethodLabel } from '@/lib/constants'
-import { formatDate, formatDateTime, formatCurrency, safeNumber } from '@/lib/utils'
+import { formatDateTime, formatCurrency, safeNumber } from '@/lib/utils'
 import { invalidateSaleData } from '@/lib/saleCache'
 import { useSale, type SaleItemView } from '@/hooks/useSale'
 import { useDebouncedFetch } from '@/hooks/useDebouncedFetch'
@@ -69,6 +70,8 @@ function itemSubtotal(item: SaleItemDraft): number {
 
 export default function SaleForm() {
   const navigate = useNavigate()
+  const location = useLocation()
+  const returnTo = (location.state as { from?: string } | null)?.from ?? '/sales'
   const { id } = useParams<{ id?: string }>()
   const isCreateMode = !id
   const queryClient = useQueryClient()
@@ -76,8 +79,8 @@ export default function SaleForm() {
   const { sale, saleItems, payments, paymentsHasNext, paymentsLoading, paymentsFetching, paymentsError, loadMorePayments, retryPayments, isLoading: pageLoading, error: saleError } = useSale(id)
 
   useEffect(() => {
-    if (!isCreateMode && saleError) navigate('/sales')
-  }, [isCreateMode, saleError, navigate])
+    if (!isCreateMode && saleError) navigate(returnTo)
+  }, [isCreateMode, saleError, navigate, returnTo])
 
   const [items, setItems] = useState<SaleItemDraft[]>([])
   const [isEditingItems, setIsEditingItems] = useState(false)
@@ -97,6 +100,7 @@ export default function SaleForm() {
   const [showCreateClient, setShowCreateClient] = useState(false)
   const [showPaymentModal, setShowPaymentModal] = useState(false)
   const [paymentToDelete, setPaymentToDelete] = useState<SalePayment | null>(null)
+  const [paymentDetailId, setPaymentDetailId] = useState<number | null>(null)
   const [deletingPaymentId, setDeletingPaymentId] = useState<number | null>(null)
   const [successNotice, setSuccessNotice] = useState<string | null>(null)
   const payButtonRef = useRef<HTMLButtonElement>(null)
@@ -244,6 +248,11 @@ export default function SaleForm() {
       setSuccessNotice(`Pago eliminado. Saldo pendiente: ${formatCurrency(res.data.debt_amount)}.`)
       setPaymentToDelete(null)
     } catch (err) {
+      if (getApiErrorCode(err) === 'PAYMENT_LINKED_TO_CLIENT_PAYMENT') {
+        const message = 'Este pago forma parte de un pago de deuda y no se puede eliminar.'
+        setApiError(message)
+        throw new Error(message, { cause: err })
+      }
       setApiError(getAPIErrorMessage(err, 'No se pudo eliminar el pago. Intenta de nuevo.'))
       throw err
     } finally {
@@ -253,9 +262,16 @@ export default function SaleForm() {
 
   async function handleDeleteSale() {
     if (!sale) return
-    await salesApi.deleteSale(sale.id)
+    try {
+      await salesApi.deleteSale(sale.id)
+    } catch (err) {
+      if (getApiErrorCode(err) === 'SALE_HAS_CLIENT_PAYMENTS') {
+        throw new Error('Esta venta tiene pagos de deuda asociados; no se puede eliminar.', { cause: err })
+      }
+      throw err
+    }
     invalidateSaleData(queryClient)
-    navigate('/sales', { state: { successMessage: 'Venta eliminada exitosamente.' } })
+    navigate(returnTo, { state: { successMessage: 'Venta eliminada exitosamente.' } })
   }
 
   async function submitCreateClient(values: Record<string, string>) {
@@ -471,7 +487,7 @@ export default function SaleForm() {
       })
       await salesApi.createSale(payload)
       invalidateSaleData(queryClient)
-      navigate('/sales', { state: { successMessage: 'Venta creada exitosamente.' } })
+      navigate(returnTo, { state: { successMessage: 'Venta creada exitosamente.' } })
     } catch (error) {
       setApiError(getAPIErrorMessage(error, 'Error al crear la venta.'))
     } finally {
@@ -484,8 +500,8 @@ export default function SaleForm() {
       setShowDiscardModal(true)
       return
     }
-    navigate('/sales')
-  }, [items.length, navigate])
+    navigate(returnTo)
+  }, [items.length, navigate, returnTo])
 
   function handleDropdownKeyDown(
     e: React.KeyboardEvent,
@@ -533,9 +549,9 @@ export default function SaleForm() {
         <div className={styles.headerLeft}>
           <button
             type="button"
-            onClick={isCreateMode ? handleCancelCreate : () => navigate('/sales')}
+            onClick={isCreateMode ? handleCancelCreate : () => navigate(returnTo)}
             className={styles.backButton}
-            title="Volver a ventas"
+            title={returnTo === '/sales' ? 'Volver a ventas' : 'Volver'}
           >
             <ChevronLeft size={20} />
           </button>
@@ -945,32 +961,53 @@ export default function SaleForm() {
                         <th scope="col">Método</th>
                         <th scope="col">Registrado por</th>
                         <th scope="col" className={styles.historyAmount}>Monto</th>
-                        <th scope="col">Acciones</th>
+                        <th scope="col" className={styles.historyAction}>Acciones</th>
                       </tr>
                     </thead>
                     <tbody>
-                      {payments.map(payment => (
-                        <tr key={payment.id}>
-                          <td data-label="Fecha y hora" className={styles.historyDate}>
-                            {formatDateTime(payment.created_at)}
-                          </td>
-                          <td data-label="Método">{paymentMethodName(payment.payment_method)}</td>
-                          <td data-label="Registrado por">{payment.created_by?.full_name ?? 'Sin usuario'}</td>
-                          <td data-label="Monto" className={styles.historyAmount}>{formatCurrency(payment.amount)}</td>
-                          <td data-label="Acciones">
-                            <button
-                              type="button"
-                              className={styles.historyDelete}
-                              onClick={() => { setApiError(null); setPaymentToDelete(payment) }}
-                              disabled={deletingPaymentId === payment.id}
-                              title="Eliminar pago"
-                              aria-label={`Eliminar pago de ${formatCurrency(payment.amount)}`}
-                            >
-                              <Trash2 size={14} />
-                            </button>
-                          </td>
-                        </tr>
-                      ))}
+                      {payments.map(payment => {
+                        const linkedPaymentId = payment.client_payment_id
+                        return (
+                          <tr key={payment.id}>
+                            <td data-label="Fecha y hora" className={styles.historyDate}>
+                              <div className={saleStyles.paymentOrigin}>
+                                <span>{formatDateTime(payment.created_at)}</span>
+                                {linkedPaymentId != null && (
+                                  <span className="badge badge--blue">Pago de deuda #{linkedPaymentId}</span>
+                                )}
+                              </div>
+                            </td>
+                            <td data-label="Método">{paymentMethodName(payment.payment_method)}</td>
+                            <td data-label="Registrado por">{payment.created_by?.full_name ?? 'Sin usuario'}</td>
+                            <td data-label="Monto" className={styles.historyAmount}>{formatCurrency(payment.amount)}</td>
+                            <td data-label="Acciones" className={styles.historyAction}>
+                              {linkedPaymentId != null ? (
+                                sale.client_id != null && (
+                                  <button
+                                    type="button"
+                                    className="btn-ghost"
+                                    onClick={() => setPaymentDetailId(linkedPaymentId)}
+                                    aria-label={`Ver pago de deuda #${linkedPaymentId}`}
+                                  >
+                                    Ver pago
+                                  </button>
+                                )
+                              ) : (
+                                <button
+                                  type="button"
+                                  className={styles.historyDelete}
+                                  onClick={() => { setApiError(null); setPaymentToDelete(payment) }}
+                                  disabled={deletingPaymentId === payment.id}
+                                  title="Eliminar pago"
+                                  aria-label={`Eliminar pago de ${formatCurrency(payment.amount)}`}
+                                >
+                                  <Trash2 size={14} />
+                                </button>
+                              )}
+                            </td>
+                          </tr>
+                        )
+                      })}
                     </tbody>
                   </table>
                 </div>
@@ -1201,7 +1238,7 @@ export default function SaleForm() {
                       </div>
                       <div className={styles.fieldRow}>
                         <dt className={styles.fieldLabel}>Fecha</dt>
-                        <dd className={`${styles.fieldValue} ${styles.mono}`}>{formatDate(sale.created_at)}</dd>
+                        <dd className={`${styles.fieldValue} ${styles.mono}`}>{formatDateTime(sale.created_at)}</dd>
                       </div>
                     </>
                   )}
@@ -1243,6 +1280,18 @@ export default function SaleForm() {
           onSuccess={handlePaymentSuccess}
         />
       )}
+      {paymentDetailId !== null && sale?.client_id != null && (
+        <ClientPaymentDetailModal
+          clientId={sale.client_id}
+          clientName={sale.client?.name ?? '—'}
+          paymentId={paymentDetailId}
+          onClose={() => setPaymentDetailId(null)}
+          onViewSale={saleId => {
+            setPaymentDetailId(null)
+            navigate(`/sales/${saleId}`)
+          }}
+        />
+      )}
       {paymentToDelete && sale && (
         <ConfirmDeleteModal
           title="Eliminar pago"
@@ -1276,7 +1325,7 @@ export default function SaleForm() {
         onStay={() => setShowDiscardModal(false)}
         onDiscard={() => {
           setShowDiscardModal(false)
-          navigate('/sales')
+          navigate(returnTo)
         }}
       />
     </form>

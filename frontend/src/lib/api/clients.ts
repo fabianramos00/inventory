@@ -1,5 +1,19 @@
 import api from '@/lib/axios'
-import type { CursorPaginatedResponse, Client, ClientPaymentResult, PaymentMethod } from '@/types'
+import type {
+  CursorPaginatedResponse,
+  Client,
+  ClientPaymentDetail,
+  ClientPaymentHistoryItem,
+  ClientPaymentResult,
+  PaymentMethod,
+} from '@/types'
+
+export interface ClientPaymentInput {
+  amount: number
+  payment_method: Exclude<PaymentMethod, null>
+  reference?: string
+  note?: string
+}
 
 export interface ClientsParams {
   search?: string
@@ -14,8 +28,14 @@ export const clientsApi = {
   getClient: (id: number) =>
     api.get<Client>(`/sales/clients/${id}`),
 
-  addClientPayment: (id: number, data: { amount: number; payment_method: Exclude<PaymentMethod, null> }) =>
+  addClientPayment: (id: number, data: ClientPaymentInput) =>
     api.post<ClientPaymentResult>(`/sales/clients/${id}/payments`, data),
+
+  getClientPayments: (id: number, params?: { skip?: number; limit?: number }) =>
+    api.get<CursorPaginatedResponse<ClientPaymentHistoryItem>>(`/sales/clients/${id}/payments`, { params }),
+
+  getClientPayment: (id: number, paymentId: number) =>
+    api.get<ClientPaymentDetail>(`/sales/clients/${id}/payments/${paymentId}`),
 
   createClient: (data: { name: string; identity_card?: string; email?: string; phone?: string }) =>
     api.post<Client>('/sales/clients', data),

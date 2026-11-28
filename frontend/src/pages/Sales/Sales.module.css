@@ -1,10 +1,13 @@
 .colSale {
   width: 84px;
   min-width: 84px;
+  white-space: nowrap;
 }
 
 .colDate {
-  width: 104px;
+  width: 152px;
+  min-width: 152px;
+  white-space: nowrap;
 }
 
 .colClient {

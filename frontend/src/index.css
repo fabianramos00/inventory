@@ -57,6 +57,7 @@
   --surface-sunken: #E9EEF5;
   --surface-hover: #F1F5F9;
   --surface-press: #E9EEF5;
+  --skeleton-bg: #B8C2CF;
 
   /* Lines */
   --border: #E7E9EC;
@@ -77,7 +78,7 @@
   /* Semantic */
   --success-ink: #047857;
   --success-bg: #ECFDF5;
-  --warning-ink: #B45309;
+  --warning-ink: #A34708;
   --warning-bg: #FFFBEB;
   --destructive-ink: #B91C1C;
   --destructive-bg: #FEF2F2;
@@ -125,6 +126,7 @@
   --glass-panel-shadow: 0 18px 48px -32px rgba(3, 8, 18, 0.72);
   --glass-panel-filter: blur(18px) saturate(150%);
   --glass-panel-filter-sm: blur(14px) saturate(150%);
+  --glass-filter-header: blur(14px) saturate(150%);
   --glass-sheen: linear-gradient(135deg, rgba(255, 255, 255, 0.46) 0%, rgba(255, 255, 255, 0) 55%);
 
   --glass-chrome-from: rgba(15, 27, 45, 0.80);
@@ -149,7 +151,9 @@
   --glass-popover-shadow: 0 18px 44px -24px rgba(3, 8, 18, 0.62);
 
   --table-head-bg: #FBFCFE;
-  --table-pinned-bg: #F9FBFE;
+  /* Opaque equivalent of the card glass so the pinned column matches body cells. */
+  --table-pinned-bg: #E8ECF0;
+  --table-pinned-hover-bg: #DFE3E7;
   --table-rule: rgba(23, 38, 61, 0.10);
   --table-row-hover: rgba(17, 19, 21, 0.045);
 
@@ -619,7 +623,25 @@
   z-index: 3;
 }
 .data-table.sticky-first tbody tr:hover td:first-child {
+  background: var(--table-pinned-hover-bg);
+}
+.data-table.sticky-last th:last-child,
+.data-table.sticky-last td:last-child {
+  position: sticky;
+  right: 0;
+  z-index: 2;
   background: var(--table-pinned-bg);
+  border-left: 1px solid var(--table-rule);
+}
+.data-table.sticky-last th:last-child {
+  z-index: 3;
+}
+.data-table.sticky-last tbody tr:hover td:last-child {
+  background: var(--table-pinned-hover-bg);
+}
+.data-table.sticky-first th:first-child,
+.data-table.sticky-last th:last-child {
+  background: var(--table-head-bg);
 }
 
 /* ── Scrollbar ────────────────────────────────────────────────────── */
@@ -653,6 +675,8 @@
     --glass-chrome-from: #0F1B2D;
     --glass-chrome-to: #080F19;
     --glass-chrome-bg: linear-gradient(180deg, var(--glass-chrome-from) 0%, var(--glass-chrome-to) 100%);
+    --table-pinned-bg: #FBFCFE;
+    --table-pinned-hover-bg: #F1F2F4;
   }
 
   *,
@@ -673,6 +697,8 @@
     --glass-chrome-from: #0F1B2D;
     --glass-chrome-to: #080F19;
     --glass-chrome-bg: linear-gradient(180deg, var(--glass-chrome-from) 0%, var(--glass-chrome-to) 100%);
+    --table-pinned-bg: #FBFCFE;
+    --table-pinned-hover-bg: #F1F2F4;
   }
 }
 
@@ -704,6 +730,7 @@
     --glass-dark-border: CanvasText;
     --table-head-bg: Canvas;
     --table-pinned-bg: Canvas;
+    --table-pinned-hover-bg: Canvas;
     --table-rule: CanvasText;
   }
 

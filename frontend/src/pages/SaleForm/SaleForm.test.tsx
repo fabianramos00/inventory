@@ -27,6 +27,7 @@ const mocks = vi.hoisted(() => ({
   deleteSalePayment: vi.fn(),
   getClients: vi.fn(),
   createClient: vi.fn(),
+  getClientPayment: vi.fn(),
   getProducts: vi.fn(),
 }))
 
@@ -53,6 +54,7 @@ vi.mock('@/lib/api/clients', () => ({
   clientsApi: {
     getClients: mocks.getClients,
     createClient: mocks.createClient,
+    getClientPayment: mocks.getClientPayment,
   },
 }))
 
@@ -89,8 +91,16 @@ function payment(overrides: Record<string, unknown> = {}) {
     created_at: '2026-01-03T15:07:00Z',
     created_by_id: 2,
     created_by: { id: 2, full_name: 'Ana Pérez', email: 'ana@example.com', is_active: true, is_superuser: false },
+    client_payment_id: null,
     ...overrides,
   }
+}
+
+function apiError(code: string) {
+  return Object.assign(new Error(`Request failed with status code 409`), {
+    isAxiosError: true,
+    response: { status: 409, data: { code, detail: 'conflict' } },
+  })
 }
 
 function saleItem(overrides: Record<string, unknown> = {}) {
@@ -129,15 +139,16 @@ function product(overrides: Record<string, unknown> = {}) {
   }
 }
 
-function renderSale(path = '/sales/1') {
+function renderSale(path = '/sales/1', state?: unknown) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(
     <QueryClientProvider client={queryClient}>
-      <MemoryRouter initialEntries={[path]}>
+      <MemoryRouter initialEntries={[{ pathname: path, state }]}>
         <Routes>
           <Route path="/sales" element={<div>sales-list</div>} />
           <Route path="/sales/create" element={<SaleForm />} />
           <Route path="/sales/:id" element={<SaleForm />} />
+          <Route path="/clients/:id" element={<div>client-detail</div>} />
         </Routes>
       </MemoryRouter>
     </QueryClientProvider>,
@@ -370,6 +381,8 @@ describe('SaleForm payments', () => {
     expect(screen.getAllByText('Ana Pérez').length).toBeGreaterThan(0)
     expect(screen.getByText('$ 5,25')).toBeTruthy()
     expect(screen.getByText(formatDateTime(payment().created_at))).toBeTruthy()
+    expect(screen.getByText('Fecha')).toBeTruthy()
+    expect(screen.getByText(formatDateTime(sale().created_at))).toBeTruthy()
   })
 
   it('falls back for legacy payments without method or user', () => {
@@ -469,6 +482,87 @@ describe('SaleForm payments', () => {
 
     const dialog = screen.getByRole('dialog')
     expect(within(dialog).getByText(/Sin especificar/)).toBeTruthy()
+  })
+
+  it('names the originating payment on linked rows and leaves direct payments unchanged', () => {
+    renderWithPayments({
+      sale: sale({ client_id: 12, client: { id: 12, name: 'Ana Pérez' } }),
+      payments: [payment(), payment({ id: 32, client_payment_id: 7 })],
+    })
+
+    expect(screen.getByText('Pago de deuda #7')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Ver pago de deuda #7' })).toBeTruthy()
+    expect(screen.getAllByRole('button', { name: 'Eliminar pago de $ 5,25' })).toHaveLength(1)
+  })
+
+  it('opens the linked payment detail with the sale client', async () => {
+    mocks.getClientPayment.mockReset().mockResolvedValue({
+      data: {
+        id: 7,
+        client_id: 12,
+        amount: 5.25,
+        payment_method: 'cash',
+        paid_at: '2026-01-03T15:07:00Z',
+        reference: 'Transferencia 8891',
+        note: null,
+        created_at: '2026-01-03T15:07:00Z',
+        created_by_id: 2,
+        created_by: null,
+        allocation_count: 1,
+        allocations: [payment({ id: 32, client_payment_id: 7 })],
+      },
+    })
+    renderWithPayments({
+      sale: sale({ client_id: 12, client: { id: 12, name: 'Ana Pérez' } }),
+      payments: [payment({ id: 32, client_payment_id: 7 })],
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Ver pago de deuda #7' }))
+
+    await waitFor(() => expect(mocks.getClientPayment).toHaveBeenCalledWith(12, 7))
+    const dialog = screen.getByRole('dialog')
+    expect(await within(dialog).findByText('Cliente')).toBeTruthy()
+    expect(await within(dialog).findByText('Ana Pérez')).toBeTruthy()
+    expect(await within(dialog).findByText('1 venta · $ 5,25')).toBeTruthy()
+  })
+
+  it('renders no action when a linked row has no client', () => {
+    renderWithPayments({
+      payments: [payment({ id: 32, client_payment_id: 7 })],
+    })
+
+    expect(screen.getByText('Pago de deuda #7')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Ver pago de deuda #7' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Eliminar pago de $ 5,25' })).toBeNull()
+  })
+
+  it('shows Spanish copy when a linked payment cannot be deleted', async () => {
+    renderWithPayments()
+    mocks.deleteSalePayment.mockRejectedValueOnce(apiError('PAYMENT_LINKED_TO_CLIENT_PAYMENT'))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Eliminar pago de $ 5,25' }))
+    const dialog = screen.getByRole('dialog')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Eliminar' }))
+
+    await waitFor(() => expect(within(dialog).getByRole('alert').textContent).toContain(
+      'Este pago forma parte de un pago de deuda y no se puede eliminar.',
+    ))
+    expect(within(dialog).getByRole('button', { name: 'Eliminar' })).toBeTruthy()
+  })
+
+  it('shows Spanish copy when a sale with linked client payments cannot be deleted', async () => {
+    renderWithPayments()
+    mocks.deleteSale.mockRejectedValueOnce(apiError('SALE_HAS_CLIENT_PAYMENTS'))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Eliminar' }))
+    const dialog = screen.getByRole('dialog')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Eliminar' }))
+
+    await waitFor(() => expect(within(dialog).getByRole('alert').textContent).toContain(
+      'Esta venta tiene pagos de deuda asociados; no se puede eliminar.',
+    ))
+    expect(screen.queryByText('sales-list')).toBeNull()
+    expect(screen.getByText('Historial de pagos')).toBeTruthy()
   })
 
   it('keeps the confirmation open and shows an error when deleting fails', async () => {
@@ -776,5 +870,48 @@ describe('SaleForm combobox accessibility', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }))
 
     expect(within(screen.getByRole('dialog')).getByText(/\$ 50,00/)).toBeTruthy()
+  })
+})
+
+describe('SaleForm return navigation', () => {
+  beforeEach(() => {
+    mocks.useSale.mockReset().mockReturnValue({
+      sale: sale(),
+      saleItems: [saleItem()],
+      payments: [],
+      paymentsHasNext: false,
+      paymentsLoading: false,
+      paymentsFetching: false,
+      paymentsError: null,
+      loadMorePayments: vi.fn(),
+      retryPayments: vi.fn(),
+      isLoading: false,
+      error: null,
+    })
+  })
+
+  it('returns to the origin route from the back button', async () => {
+    renderSale('/sales/1', { from: '/clients/12' })
+
+    fireEvent.click(screen.getByTitle('Volver'))
+
+    expect(await screen.findByText('client-detail')).toBeTruthy()
+  })
+
+  it('returns to the sales list when there is no origin', async () => {
+    renderSale('/sales/1')
+
+    fireEvent.click(screen.getByTitle('Volver a ventas'))
+
+    expect(await screen.findByText('sales-list')).toBeTruthy()
+  })
+
+  it('returns to the origin when cancelling a new sale', async () => {
+    mocks.useSale.mockReturnValue({ sale: null, saleItems: [], isLoading: false, error: null })
+    renderSale('/sales/create', { from: '/clients/12' })
+
+    fireEvent.click(screen.getByTitle('Volver'))
+
+    expect(await screen.findByText('client-detail')).toBeTruthy()
   })
 })

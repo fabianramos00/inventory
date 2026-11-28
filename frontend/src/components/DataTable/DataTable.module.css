@@ -20,6 +20,7 @@
   color: var(--ink-3);
 }
 
+/* The table always sits inside a card; keep that frame, draw no second panel. */
 .emptyState {
   display: flex;
   flex-direction: column;
@@ -29,12 +30,6 @@
   text-align: center;
   color: var(--ink-2);
   font-size: 14px;
-  background-color: var(--glass-panel-bg);
-  border: 1px solid var(--glass-panel-border-soft);
-  border-radius: var(--radius-card);
-  box-shadow: var(--glass-panel-highlight);
-  -webkit-backdrop-filter: var(--glass-panel-filter-sm);
-  backdrop-filter: var(--glass-panel-filter-sm);
 }
 
 .emptyIcon {
@@ -52,15 +47,29 @@
   -webkit-overflow-scrolling: touch;
 }
 
+.cardOnly {
+  display: none;
+}
+
+@media (max-width: 1023px) {
+  .cardAware .tableOnly {
+    display: none;
+  }
+
+  .cardOnly {
+    display: block;
+  }
+}
+
 .skeletonHead {
   height: 10px;
-  background: var(--surface-sunken);
+  background: var(--skeleton-bg);
   border-radius: var(--radius-chip);
 }
 
 .skeletonCell {
   height: 12px;
-  background: var(--surface-sunken);
+  background: var(--skeleton-bg);
   border-radius: var(--radius-chip);
   max-width: 120px;
 }

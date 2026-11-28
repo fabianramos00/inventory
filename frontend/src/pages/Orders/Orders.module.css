@@ -1,9 +1,13 @@
-.cellSubline {
-  display: block;
-  margin-top: 2px;
-  color: var(--ink-meta);
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
+.colOrder {
+  width: 84px;
+  min-width: 84px;
+  white-space: nowrap;
+}
+
+.colDate {
+  width: 104px;
+  min-width: 104px;
+  white-space: nowrap;
 }
 
 .totalCell {

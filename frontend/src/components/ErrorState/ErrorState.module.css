@@ -14,6 +14,16 @@
   backdrop-filter: var(--glass-panel-filter-sm);
 }
 
+/* Inside a card the frame already exists; draw no second panel. */
+.bare {
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
 .errorIcon {
   color: var(--destructive-ink);
 }

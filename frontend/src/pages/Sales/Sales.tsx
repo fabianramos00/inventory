@@ -14,7 +14,7 @@ import FilterSelect from '@/components/FilterSelect/FilterSelect'
 import SearchSelect from '@/components/SearchSelect/SearchSelect'
 import { clientsApi } from '@/lib/api/clients'
 import { PAGE_LIMIT, paymentStatusLabel, paymentStatusBadge, deliveryStatusLabel, paymentMethodLabel } from '@/lib/constants'
-import { formatCurrency, formatDate, formatNumber } from '@/lib/utils'
+import { formatCurrency, formatDateTime, formatNumber } from '@/lib/utils'
 import { usersApi } from '@/lib/api/users'
 import { useSales } from '@/hooks/useSales'
 import { useDeleteConfirm } from '@/hooks/useDeleteConfirm'
@@ -221,7 +221,7 @@ export default function Sales() {
                 <tr key={s.id}>
                   <td className={styles.colSale}>
                     <button
-                      className={listStyles.codeLink}
+                      className={listStyles.identityLink}
                       onClick={() => navigate(`/sales/${s.id}`)}
                       title="Ver venta"
                       aria-label={`Ver venta #${s.id}`}
@@ -229,8 +229,8 @@ export default function Sales() {
                       #{s.id}
                     </button>
                   </td>
-                  <td className={`${styles.colDate} ${listStyles.dateCell}`}>
-                    {s.created_at ? formatDate(s.created_at) : '—'}
+                  <td className={styles.colDate}>
+                    <span className={listStyles.dateCell}>{formatDateTime(s.created_at)}</span>
                   </td>
                   <td><span className={listStyles.customerCell}>{s.client?.name ?? <span className={styles.emptyCell}>Sin cliente</span>}</span></td>
                   <td className={`${styles.colCobro} num`}>{renderCobroCell(s.debt_amount, s.total_amount)}</td>

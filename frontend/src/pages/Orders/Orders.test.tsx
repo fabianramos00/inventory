@@ -31,7 +31,7 @@ function orderPage() {
         provider_id: 2,
         status: 'pending',
         payment_status: 'pending',
-        order_date: '2026-01-01T00:00:00',
+        order_date: '2026-01-01T12:00:00Z',
         total_amount: 120,
         provider: { id: 2, name: 'Ferretería Central', contact_info: null, email: null, phone: null },
       }],
@@ -74,6 +74,9 @@ describe('Orders list', () => {
 
     await screen.findByText('Ferretería Central')
     expect(mocks.getOrders).toHaveBeenCalledWith({ skip: 0, limit: 10 })
+    expect(screen.getByRole('button', { name: 'Ver pedido #1' }).textContent).toBe('#1')
+    expect(screen.getByRole('columnheader', { name: 'Fecha' })).toBeTruthy()
+    expect(screen.getByText('01/01/2026')).toBeTruthy()
   })
 
   it('shows a retryable error instead of the empty state when the query fails', async () => {

@@ -1,9 +1,10 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
-import { clientsApi } from '@/lib/api/clients'
-import type { Client, ClientPaymentResult, PaymentMethod } from '@/types'
+import { clientsApi, type ClientPaymentInput } from '@/lib/api/clients'
+import type { Client, ClientPaymentResult } from '@/types'
 
 const CLIENT_PAYMENT_KEYS = [
   'clients',
+  'clientPayments',
   'sales',
   'salesStats',
   'dashboardSummary',
@@ -42,8 +43,7 @@ export function useClient(id: string | undefined) {
   })
 
   const paymentMutation = useMutation({
-    mutationFn: (data: { amount: number; payment_method: Exclude<PaymentMethod, null> }) =>
-      clientsApi.addClientPayment(clientId, data),
+    mutationFn: (data: ClientPaymentInput) => clientsApi.addClientPayment(clientId, data),
     onSuccess: response => {
       applyClientPaymentResult(queryClient, clientId, response.data)
     },

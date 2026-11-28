@@ -4,9 +4,13 @@ import { Loader, X } from 'lucide-react'
 import styles from './ClientPaymentModal.module.css'
 import Dropdown from '@/components/Dropdown/Dropdown'
 import { useDialogFocus } from '@/hooks/useDialogFocus'
+import type { ClientPaymentInput } from '@/lib/api/clients'
 import { getAPIErrorMessage } from '@/lib/apiError'
 import { formatCurrency } from '@/lib/utils'
-import type { Client, ClientPaymentResult, PaymentMethod } from '@/types'
+import type { Client, ClientPaymentResult } from '@/types'
+
+export const REFERENCE_MAX_LENGTH = 255
+export const NOTE_MAX_LENGTH = 1000
 
 const PAYMENT_METHOD_OPTIONS = [
   { value: 'cash', label: 'Efectivo' },
@@ -17,7 +21,7 @@ const PAYMENT_METHOD_OPTIONS = [
 interface ClientPaymentModalProps {
   client: Pick<Client, 'id' | 'name' | 'debt_amount'>
   onClose: () => void
-  onSubmit: (data: { amount: number; payment_method: Exclude<PaymentMethod, null> }) => Promise<ClientPaymentResult>
+  onSubmit: (data: ClientPaymentInput) => Promise<ClientPaymentResult>
   onSuccess: (result: ClientPaymentResult) => void
 }
 
@@ -41,6 +45,8 @@ export default function ClientPaymentModal({ client, onClose, onSubmit, onSucces
   const [mode, setMode] = useState<'full' | 'partial'>('full')
   const [amount, setAmount] = useState(debt.toFixed(2))
   const [paymentMethod, setPaymentMethod] = useState('')
+  const [reference, setReference] = useState('')
+  const [note, setNote] = useState('')
   const [amountError, setAmountError] = useState<string | null>(null)
   const [methodError, setMethodError] = useState<string | null>(null)
   const [apiError, setApiError] = useState<string | null>(null)
@@ -51,6 +57,9 @@ export default function ClientPaymentModal({ client, onClose, onSubmit, onSucces
   const amountHelpId = useId()
   const amountErrorId = useId()
   const methodErrorId = useId()
+  const referenceId = useId()
+  const noteId = useId()
+  const paymentDataHintId = useId()
   const amountRef = useRef<HTMLInputElement>(null)
 
   function handleClose() {
@@ -87,9 +96,13 @@ export default function ClientPaymentModal({ client, onClose, onSubmit, onSucces
 
     setIsSaving(true)
     try {
+      const trimmedReference = reference.trim()
+      const trimmedNote = note.trim()
       const result = await onSubmit({
         amount: mode === 'full' ? debt : parseAmount(amount),
-        payment_method: paymentMethod as Exclude<PaymentMethod, null>,
+        payment_method: paymentMethod as ClientPaymentInput['payment_method'],
+        ...(trimmedReference ? { reference: trimmedReference } : {}),
+        ...(trimmedNote ? { note: trimmedNote } : {}),
       })
       onSuccess(result)
     } catch (err) {
@@ -198,6 +211,38 @@ export default function ClientPaymentModal({ client, onClose, onSubmit, onSucces
               ariaLabel="Método de pago"
             />
             {methodError && <span id={methodErrorId} className={styles.fieldError} role="alert">{methodError}</span>}
+          </div>
+
+          <div className={styles.field}>
+            <label htmlFor={referenceId} className={styles.label}>Referencia (opcional)</label>
+            <input
+              id={referenceId}
+              type="text"
+              className="form-input"
+              value={reference}
+              onChange={event => setReference(event.target.value)}
+              maxLength={REFERENCE_MAX_LENGTH}
+              disabled={isSaving}
+              autoComplete="off"
+              aria-describedby={paymentDataHintId}
+            />
+          </div>
+
+          <div className={styles.field}>
+            <label htmlFor={noteId} className={styles.label}>Nota (opcional)</label>
+            <textarea
+              id={noteId}
+              className={`form-input ${styles.noteInput}`}
+              value={note}
+              onChange={event => setNote(event.target.value)}
+              maxLength={NOTE_MAX_LENGTH}
+              rows={2}
+              disabled={isSaving}
+              aria-describedby={paymentDataHintId}
+            />
+            <span id={paymentDataHintId} className={styles.helper}>
+              No incluya datos de tarjeta ni de cuenta bancaria.
+            </span>
           </div>
 
           <p className={styles.remaining}>

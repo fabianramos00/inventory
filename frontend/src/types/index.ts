@@ -80,10 +80,31 @@ export interface ClientPaymentAllocation {
 }
 
 export interface ClientPaymentResult {
+  payment_id: number
   client_id: number
   amount: number
+  reference?: string | null
+  note?: string | null
   remaining_debt: number
   allocations: ClientPaymentAllocation[]
+}
+
+export interface ClientPaymentHistoryItem {
+  id: number
+  client_id: number
+  amount: number
+  payment_method: PaymentMethod
+  paid_at: string
+  reference: string | null
+  note: string | null
+  created_at: string
+  created_by_id: number | null
+  created_by: Pick<User, 'id' | 'full_name' | 'email' | 'is_active' | 'is_superuser'> | null
+  allocation_count: number
+}
+
+export interface ClientPaymentDetail extends ClientPaymentHistoryItem {
+  allocations: SalePayment[]
 }
 
 // ─── Order ───────────────────────────────────────────────────────────────────
@@ -149,6 +170,7 @@ export interface SalePayment {
   created_at: string
   created_by_id: number | null
   created_by: Pick<User, 'id' | 'full_name' | 'email' | 'is_active' | 'is_superuser'> | null
+  client_payment_id: number | null
 }
 
 export interface Sale {
