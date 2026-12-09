@@ -130,10 +130,16 @@ change to `frontend`; it does not edit `frontend/`.
   until the user approves the plan.
 - Approval to plan, improve, fix, review, document, continue, or investigate is
   **not** approval to commit.
+- Before any commit, every AI agent (manager, frontend, backend, devops, qa, or
+  any other role) must group changes into coherent logical commits and propose
+  each commit message, exact file list, and checks for explicit user approval;
+  if rejected, do not commit.
 - A commit requires an explicit user instruction containing the word "commit"
   for the current batch.
 - The manager must list the staged files and commit message before a developer
   runs `git commit`.
+- Approval to implement is not approval to commit. Already-created commits must
+  not be amended, rebased, or otherwise rewritten; use follow-up commits.
 - If the user does not mention committing, leave the work uncommitted and report
   it as ready for review.
 
