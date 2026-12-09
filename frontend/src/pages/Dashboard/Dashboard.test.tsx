@@ -370,7 +370,8 @@ describe('Dashboard', () => {
     renderDashboard()
 
     await screen.findByText('Todos los saldos al día')
-    expect(screen.queryByRole('list')).toBeNull()
+    const card = screen.getByText('Cuentas por cobrar').parentElement?.parentElement as HTMLElement
+    expect(within(card).queryByRole('list')).toBeNull()
   })
 
   it('keeps a failed receivables request isolated and retries only that source', async () => {

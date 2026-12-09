@@ -5,7 +5,7 @@ import DataTable from '@/components/DataTable/DataTable'
 import listStyles from '@/pages/listPage.module.css'
 import styles from './Orders.module.css'
 import PageHeader from '@/components/PageHeader/PageHeader'
-import CommandBar from '@/components/CommandBar/CommandBar'
+import ProgressiveFilters from '@/components/ProgressiveFilters/ProgressiveFilters'
 import DataCard from '@/components/DataCard/DataCard'
 import DateFilterInput from '@/components/DateFilterInput/DateFilterInput'
 import FilterSelect from '@/components/FilterSelect/FilterSelect'
@@ -25,6 +25,7 @@ export default function Orders() {
   const [page, setPage] = useState(1)
 
   const [selectedProvider, setSelectedProvider] = useState<number | ''>('')
+  const [selectedProviderLabel, setSelectedProviderLabel] = useState('')
   const [selectedPaymentStatus, setSelectedPaymentStatus] = useState('')
   const [selectedStatus, setSelectedStatus] = useState('')
   const [minDate, setMinDate] = useState('')
@@ -48,10 +49,9 @@ export default function Orders() {
     confirm: confirmOrderDelete,
   } = useDeleteConfirm<{ id: number; label: string }>(deleteMutation.mutateAsync)
 
-  const hasActiveFilters = !!selectedProvider || !!selectedPaymentStatus || !!selectedStatus || !!minDate || !!maxDate
-
   function clearFilters() {
     setSelectedProvider('')
+    setSelectedProviderLabel('')
     setSelectedPaymentStatus('')
     setSelectedStatus('')
     setMinDate('')
@@ -73,43 +73,18 @@ export default function Orders() {
       />
 
       <div className={listStyles.tableSection}>
-        <CommandBar showSearch={false} hasActiveFilters={hasActiveFilters} onClearFilters={clearFilters}>
-
-          <SearchSelect
-            label="Proveedor"
-            value={selectedProvider}
-            onChange={v => { setSelectedProvider(v); setPage(1) }}
-            fetchOptions={fetchProviders}
-            emptyLabel="Todos los Proveedores"
-          />
-
-          <FilterSelect
-            label="Estado pago"
-            value={selectedPaymentStatus}
-            onChange={v => { setSelectedPaymentStatus(v); setPage(1) }}
-            options={Object.entries(orderPaymentStatusLabel).map(([value, label]) => ({ value, label }))}
-          />
-
-          <FilterSelect
-            label="Estado"
-            value={selectedStatus}
-            onChange={v => { setSelectedStatus(v); setPage(1) }}
-            options={Object.entries(orderStatusLabel).filter(([value]) => value !== 'delivered').map(([value, label]) => ({ value, label }))}
-          />
-
-          <DateFilterInput
-            value={minDate}
-            onChange={v => { setMinDate(v); setPage(1) }}
-            label="Fecha inicio"
-          />
-
-          <DateFilterInput
-            value={maxDate}
-            onChange={v => { setMaxDate(v); setPage(1) }}
-            label="Fecha fin"
-          />
-
-        </CommandBar>
+         <ProgressiveFilters className={styles.orderFilters} showSearch={false}
+           primary={<><SearchSelect label="Proveedor" filterKey="provider" value={selectedProvider} onChange={(v, option) => { setSelectedProvider(v); setSelectedProviderLabel(option?.name ?? ''); setPage(1) }} fetchOptions={fetchProviders} emptyLabel="Todos" /><FilterSelect filterKey="status" label="Estado" value={selectedStatus} onChange={v => { setSelectedStatus(v); setPage(1) }} options={Object.entries(orderStatusLabel).filter(([value]) => value !== 'delivered').map(([value, label]) => ({ value, label }))} emptyLabel="Todos" /></>}
+           secondary={<><FilterSelect filterKey="payment" label="Estado pago" value={selectedPaymentStatus} onChange={v => { setSelectedPaymentStatus(v); setPage(1) }} options={Object.entries(orderPaymentStatusLabel).map(([value, label]) => ({ value, label }))} /><DateFilterInput filterKey="min" value={minDate} onChange={v => { setMinDate(v); setPage(1) }} label="Fecha inicio" /><DateFilterInput filterKey="max" value={maxDate} onChange={v => { setMaxDate(v); setPage(1) }} label="Fecha fin" /></>}
+           activeFilters={[
+              ...(selectedProvider ? [{ key: 'provider', label: 'Proveedor', value: selectedProviderLabel || `#${selectedProvider}`, onRemove: () => { setSelectedProvider(''); setSelectedProviderLabel(''); setPage(1) } }] : []),
+            ...(selectedStatus ? [{ key: 'status', label: 'Estado', value: orderStatusLabel[selectedStatus] ?? selectedStatus, onRemove: () => { setSelectedStatus(''); setPage(1) } }] : []),
+            ...(selectedPaymentStatus ? [{ key: 'payment', label: 'Estado de pago', value: orderPaymentStatusLabel[selectedPaymentStatus] ?? selectedPaymentStatus, onRemove: () => { setSelectedPaymentStatus(''); setPage(1) } }] : []),
+             ...(minDate ? [{ key: 'min', label: 'Desde', value: minDate.split('-').reverse().join('/'), onRemove: () => { setMinDate(''); setPage(1) } }] : []),
+             ...(maxDate ? [{ key: 'max', label: 'Hasta', value: maxDate.split('-').reverse().join('/'), onRemove: () => { setMaxDate(''); setPage(1) } }] : []),
+          ]}
+          onClear={clearFilters}
+        />
 
         <DataCard>
           <DataTable

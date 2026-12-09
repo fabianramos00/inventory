@@ -4,7 +4,11 @@ import { floatingMenuOwner } from './useFloatingMenu'
 const FOCUSABLE =
   'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
 
-export function useDialogFocus(onClose: () => void) {
+export function useDialogFocus(
+  onClose: () => void,
+  enabled = true,
+  restoreFocus?: () => void,
+) {
   const dialogRef = useRef<HTMLDivElement>(null)
   const onCloseRef = useRef(onClose)
 
@@ -13,6 +17,7 @@ export function useDialogFocus(onClose: () => void) {
   }, [onClose])
 
   useEffect(() => {
+    if (!enabled) return
     const previous = document.activeElement as HTMLElement | null
     const dialog = dialogRef.current
     if (!dialog) return
@@ -66,9 +71,10 @@ export function useDialogFocus(onClose: () => void) {
     document.addEventListener('keydown', handleKeyDown)
     return () => {
       document.removeEventListener('keydown', handleKeyDown)
-      previous?.focus()
+      restoreFocus?.()
+      if (!restoreFocus && previous && previous !== document.body) previous.focus()
     }
-  }, [])
+  }, [enabled, restoreFocus])
 
   return dialogRef
 }

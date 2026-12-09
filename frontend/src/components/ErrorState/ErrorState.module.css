@@ -41,7 +41,7 @@
   gap: 6px;
   margin-top: 2px;
   padding: 0 10px;
-  height: 32px;
+  min-height: 36px;
   border: 1px solid transparent;
   border-radius: var(--radius-control);
   background: transparent;
@@ -51,6 +51,12 @@
   font-weight: 500;
   cursor: pointer;
   transition: background-color var(--motion-fast) var(--ease-standard), border-color var(--motion-fast) var(--ease-standard);
+}
+
+@media (max-width: 767px) {
+  .retryButton {
+    min-height: 44px;
+  }
 }
 
 .retryButton:hover {

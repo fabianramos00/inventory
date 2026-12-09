@@ -1,3 +1,20 @@
+.orderFilters {
+  --progressive-filter-columns: repeat(5, max-content);
+  --progressive-filter-item-width: max-content;
+}
+
+@media (max-width: 1199px) {
+  .orderFilters {
+    --progressive-filter-columns: repeat(3, max-content);
+  }
+}
+
+@media (max-width: 899px) {
+  .orderFilters {
+    --progressive-filter-columns: repeat(2, max-content);
+  }
+}
+
 .colOrder {
   width: 84px;
   min-width: 84px;

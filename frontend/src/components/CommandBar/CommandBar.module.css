@@ -5,7 +5,7 @@
   background-image: var(--glass-sheen);
   border: 1px solid var(--glass-panel-border);
   border-radius: var(--radius-card);
-  padding: 8px 10px;
+  padding: 12px;
   -webkit-backdrop-filter: var(--glass-panel-filter-sm);
   backdrop-filter: var(--glass-panel-filter-sm);
   overflow: visible;
@@ -13,23 +13,31 @@
 
 .controlsBar {
   display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-@media (min-width: 640px) {
-  .controlsBar {
-    flex-direction: row;
-    align-items: center;
-    flex-wrap: wrap;
-  }
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 16px;
 }
 
 .searchWrapper {
   position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1 1 280px;
+  min-width: 220px;
+  max-width: 420px;
+}
+
+.inputWrapper {
+  position: relative;
   flex: 1;
-  min-width: 200px;
-  max-width: 320px;
+  min-width: 0;
+}
+
+.fieldLabel {
+  color: var(--ink-meta);
+  font-size: 12px;
+  line-height: 1;
 }
 
 .searchIcon {
@@ -61,11 +69,8 @@
 
 
 .actions {
-  display: flex;
+  display: contents;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-left: auto;
 }
 
 .clearFiltersBtn {
@@ -94,17 +99,64 @@
 
 @media (max-width: 639px) {
   .commandBar {
-    padding: 6px 8px;
+    padding: 10px;
+  }
+
+}
+
+@media (max-width: 1023px) {
+  .searchWrapper {
+    flex-basis: 100%;
+    max-width: none;
   }
 
   .actions {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    margin-left: 0;
-    padding: 4px 8px 8px;
+    display: flex;
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+    gap: 16px;
   }
 
   .actions > * {
-    flex: none;
+    flex: 1 1 calc(50% - 8px);
+    min-width: 220px;
+  }
+
+  .actions .clearFiltersBtn {
+    flex-basis: 100%;
+  }
+}
+
+@media (max-width: 767px) {
+  .controlsBar {
+    align-items: stretch;
+    gap: 12px;
+  }
+
+  .searchWrapper {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+  }
+
+  .inputWrapper {
+    width: 100%;
+  }
+
+  .searchInput,
+  .clearFiltersBtn {
+    height: 44px;
+  }
+
+  .actions {
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .actions > * {
+    flex: 1 1 auto;
+    min-width: 0;
+    width: 100%;
   }
 }

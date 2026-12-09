@@ -15,7 +15,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 14px var(--card-pad);
+  padding: var(--card-pad);
   border-bottom: 1px solid var(--glass-panel-border-soft);
   background: transparent;
 }

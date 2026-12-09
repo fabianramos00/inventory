@@ -16,6 +16,7 @@ interface SearchSelectProps {
   emptyLabel: string
   specialOption?: { value: number; label: string }
   selectedOption?: FilterOption
+  filterKey?: string
   placeholder?: string
   className?: string
   ariaLabel?: string
@@ -29,7 +30,7 @@ export default function SearchSelect({
   emptyLabel,
   specialOption,
   selectedOption: selectedOptionProp,
-  placeholder,
+  filterKey,
   className,
   ariaLabel,
 }: SearchSelectProps) {
@@ -83,7 +84,7 @@ export default function SearchSelect({
       : options.find(option => option.id === value)
   const selectedLabel = specialOption && value === specialOption.value
     ? specialOption.label
-    : selectedOption?.name ?? (value === '' ? placeholder ?? label : label)
+    : selectedOption?.name ?? (value === '' ? emptyLabel : label)
 
   function select(next: number | '') {
     const chosen = options.find(item => item.id === next)
@@ -116,6 +117,7 @@ export default function SearchSelect({
 
   return (
     <div className={`${styles.wrapper} ${className ?? ''}`} ref={wrapperRef}>
+      <span className={styles.fieldLabel} id={`${listId}-label`}>{label}</span>
       <button
         ref={triggerRef}
         type="button"
@@ -125,7 +127,9 @@ export default function SearchSelect({
         aria-expanded={isOpen}
         aria-haspopup="listbox"
         aria-controls={listId}
+        aria-labelledby={ariaLabel === undefined ? `${listId}-label` : undefined}
         aria-label={ariaLabel}
+        data-filter-key={filterKey}
       >
         <span>{selectedLabel}</span>
         <ChevronDown

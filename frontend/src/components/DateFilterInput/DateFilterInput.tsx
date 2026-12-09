@@ -19,6 +19,7 @@ interface DateFilterInputProps {
   value: string
   onChange: (value: string) => void
   label: string
+  filterKey?: string
 }
 
 type SegmentKey = 'day' | 'month' | 'year'
@@ -73,7 +74,7 @@ function isoFromSegments({ day, month, year }: Segments) {
   return toIso(date)
 }
 
-export default function DateFilterInput({ value, onChange, label }: DateFilterInputProps) {
+export default function DateFilterInput({ value, onChange, label, filterKey }: DateFilterInputProps) {
   const [isOpen, setIsOpen] = useState(false)
   const [segments, setSegments] = useState<Segments>(() => segmentsFromIso(value))
   const [isInvalid, setIsInvalid] = useState(false)
@@ -201,93 +202,96 @@ export default function DateFilterInput({ value, onChange, label }: DateFilterIn
       aria-invalid={isInvalid}
     >
       <span className={styles.labelText}>{label}</span>
-      <div className={styles.segments}>
-        <input
-          ref={dayRef}
-          type="text"
-          className={styles.segmentInput}
-          value={segments.day}
-          onChange={event => handleSegmentChange('day', event)}
-          onKeyDown={event => handleSegmentKeyDown('day', event)}
-          onBlur={handleSegmentBlur}
-          placeholder="dd"
-          aria-label={`${label} día`}
-          inputMode="numeric"
-          autoComplete="off"
-          maxLength={2}
-        />
-        <span className={styles.separator} aria-hidden="true">/</span>
-        <input
-          ref={monthRef}
-          type="text"
-          className={styles.segmentInput}
-          value={segments.month}
-          onChange={event => handleSegmentChange('month', event)}
-          onKeyDown={event => handleSegmentKeyDown('month', event)}
-          onBlur={handleSegmentBlur}
-          placeholder="mm"
-          aria-label={`${label} mes`}
-          inputMode="numeric"
-          autoComplete="off"
-          maxLength={2}
-        />
-        <span className={styles.separator} aria-hidden="true">/</span>
-        <input
-          ref={yearRef}
-          type="text"
-          className={`${styles.segmentInput} ${styles.segmentYear}`}
-          value={segments.year}
-          onChange={event => handleSegmentChange('year', event)}
-          onKeyDown={event => handleSegmentKeyDown('year', event)}
-          onBlur={handleSegmentBlur}
-          placeholder="aaaa"
-          aria-label={`${label} año`}
-          inputMode="numeric"
-          autoComplete="off"
-          maxLength={4}
-        />
-      </div>
-      <button
-        ref={calendarButtonRef}
-        type="button"
-        className={styles.calendarButton}
-        onClick={() => (isOpen ? close() : setIsOpen(true))}
-        aria-expanded={isOpen}
-        aria-haspopup="dialog"
-        aria-controls={dialogId}
-        aria-label={`Seleccionar ${label.toLowerCase()}${displayValue ? `: ${displayValue}` : ''}`}
-      >
-        <CalendarDays size={14} />
-      </button>
-
-      {isOpen && (
-        <div
-          id={dialogId}
-          className={styles.calendarPopover}
-          role="dialog"
-          aria-label={label}
-          onKeyDown={event => {
-            if (event.key === 'Escape') {
-              event.preventDefault()
-              close(true)
-            }
-          }}
-        >
-          <DayPicker
-            mode="single"
-            required
-            autoFocus
-            selected={toDate(value)}
-            onSelect={handleSelect}
-            defaultMonth={toDate(value) ?? new Date()}
-            locale={es}
-            captionLayout="dropdown"
-            components={{ Dropdown: CalendarDropdown, YearsDropdown: YearDropdown }}
-            className={styles.calendar}
-            showOutsideDays
+      <div className={styles.field}>
+        <div className={styles.segments}>
+          <input
+            ref={dayRef}
+            type="text"
+            className={styles.segmentInput}
+            value={segments.day}
+            onChange={event => handleSegmentChange('day', event)}
+            onKeyDown={event => handleSegmentKeyDown('day', event)}
+            onBlur={handleSegmentBlur}
+            placeholder="dd"
+            aria-label={`${label} día`}
+            inputMode="numeric"
+            autoComplete="off"
+            maxLength={2}
+          />
+          <span className={styles.separator} aria-hidden="true">/</span>
+          <input
+            ref={monthRef}
+            type="text"
+            className={styles.segmentInput}
+            value={segments.month}
+            onChange={event => handleSegmentChange('month', event)}
+            onKeyDown={event => handleSegmentKeyDown('month', event)}
+            onBlur={handleSegmentBlur}
+            placeholder="mm"
+            aria-label={`${label} mes`}
+            inputMode="numeric"
+            autoComplete="off"
+            maxLength={2}
+          />
+          <span className={styles.separator} aria-hidden="true">/</span>
+          <input
+            ref={yearRef}
+            type="text"
+            className={`${styles.segmentInput} ${styles.segmentYear}`}
+            value={segments.year}
+            onChange={event => handleSegmentChange('year', event)}
+            onKeyDown={event => handleSegmentKeyDown('year', event)}
+            onBlur={handleSegmentBlur}
+            placeholder="aaaa"
+            aria-label={`${label} año`}
+            inputMode="numeric"
+            autoComplete="off"
+            maxLength={4}
           />
         </div>
-      )}
+        <button
+          ref={calendarButtonRef}
+          type="button"
+          className={styles.calendarButton}
+          onClick={() => (isOpen ? close() : setIsOpen(true))}
+          aria-expanded={isOpen}
+          aria-haspopup="dialog"
+          aria-controls={dialogId}
+          aria-label={`Seleccionar ${label.toLowerCase()}${displayValue ? `: ${displayValue}` : ''}`}
+          data-filter-key={filterKey}
+        >
+          <CalendarDays size={14} />
+        </button>
+
+        {isOpen && (
+          <div
+            id={dialogId}
+            className={styles.calendarPopover}
+            role="dialog"
+            aria-label={label}
+            onKeyDown={event => {
+              if (event.key === 'Escape') {
+                event.preventDefault()
+                close(true)
+              }
+            }}
+          >
+            <DayPicker
+              mode="single"
+              required
+              autoFocus
+              selected={toDate(value)}
+              onSelect={handleSelect}
+              defaultMonth={toDate(value) ?? new Date()}
+              locale={es}
+              captionLayout="dropdown"
+              components={{ Dropdown: CalendarDropdown, YearsDropdown: YearDropdown }}
+              className={styles.calendar}
+              showOutsideDays
+            />
+          </div>
+        )}
+      </div>
     </div>
   )
 }

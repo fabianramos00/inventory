@@ -4,7 +4,7 @@ import axios from 'axios'
 import { ChevronLeft, Eye, Mail, Pencil, Phone, Wallet } from 'lucide-react'
 import styles from './ClientDetail.module.css'
 import listStyles from '@/pages/listPage.module.css'
-import CommandBar from '@/components/CommandBar/CommandBar'
+import ProgressiveFilters from '@/components/ProgressiveFilters/ProgressiveFilters'
 import DataCard from '@/components/DataCard/DataCard'
 import DataTable from '@/components/DataTable/DataTable'
 import DateFilterInput from '@/components/DateFilterInput/DateFilterInput'
@@ -294,36 +294,18 @@ export default function ClientDetail() {
           <section className={styles.salesSection} aria-labelledby="client-sales-heading">
             <h2 id="client-sales-heading" className={styles.sectionTitle}>Ventas del cliente</h2>
 
-            <CommandBar
+            <ProgressiveFilters
               showSearch={false}
-              hasActiveFilters={hasActiveFilters}
-              onClearFilters={clearFilters}
-            >
-              <FilterSelect
-                label="Estado de pago"
-                value={paymentStatus}
-                onChange={value => { setPaymentStatus(value); setPage(1) }}
-                options={PAYMENT_STATUS_OPTIONS}
-                emptyLabel="Todas"
-              />
-              <FilterSelect
-                label="Estado de entrega"
-                value={deliveryStatus}
-                onChange={value => { setDeliveryStatus(value); setPage(1) }}
-                options={DELIVERY_STATUS_OPTIONS}
-                emptyLabel="Todos"
-              />
-              <DateFilterInput
-                value={startDate}
-                onChange={value => { setStartDate(value); setPage(1) }}
-                label="Desde"
-              />
-              <DateFilterInput
-                value={endDate}
-                onChange={value => { setEndDate(value); setPage(1) }}
-                label="Hasta"
-              />
-            </CommandBar>
+               primary={<><FilterSelect filterKey="payment" label="Estado de pago" value={paymentStatus} onChange={value => { setPaymentStatus(value); setPage(1) }} options={PAYMENT_STATUS_OPTIONS} emptyLabel="Todas" /><FilterSelect filterKey="delivery" label="Estado de entrega" value={deliveryStatus} onChange={value => { setDeliveryStatus(value); setPage(1) }} options={DELIVERY_STATUS_OPTIONS} emptyLabel="Todos" /></>}
+               secondary={<><DateFilterInput filterKey="start" value={startDate} onChange={value => { setStartDate(value); setPage(1) }} label="Desde" /><DateFilterInput filterKey="end" value={endDate} onChange={value => { setEndDate(value); setPage(1) }} label="Hasta" /></>}
+               activeFilters={[
+                ...(paymentStatus ? [{ key: 'payment', label: 'Estado de pago', value: paymentStatusLabel[paymentStatus] ?? paymentStatus, onRemove: () => { setPaymentStatus(''); setPage(1) } }] : []),
+                ...(deliveryStatus ? [{ key: 'delivery', label: 'Estado de entrega', value: deliveryStatusLabel[deliveryStatus] ?? deliveryStatus, onRemove: () => { setDeliveryStatus(''); setPage(1) } }] : []),
+                 ...(startDate ? [{ key: 'start', label: 'Desde', value: startDate.split('-').reverse().join('/'), onRemove: () => { setStartDate(''); setPage(1) } }] : []),
+                 ...(endDate ? [{ key: 'end', label: 'Hasta', value: endDate.split('-').reverse().join('/'), onRemove: () => { setEndDate(''); setPage(1) } }] : []),
+              ]}
+              onClear={clearFilters}
+            />
 
             {dateRangeInvalid && (
               <p className={styles.dateError} role="alert">
@@ -343,7 +325,7 @@ export default function ClientDetail() {
                   ? 'Este cliente no tiene ventas con estos filtros.'
                   : 'Este cliente aún no tiene ventas.'}
                 emptyAction={hasActiveFilters
-                  ? <button type="button" className="btn-ghost" onClick={clearFilters}>Limpiar filtros</button>
+                  ? <button type="button" className="btn-ghost" onClick={clearFilters}>Quitar filtros</button>
                   : undefined}
                 minWidth="920px"
                 skeletonRows={5}

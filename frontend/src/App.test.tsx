@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
 
@@ -12,6 +12,7 @@ vi.mock('@/pages/Orders/Orders', () => ({ default: () => <div>orders-page</div> 
 vi.mock('@/pages/OrderForm/OrderForm', () => ({ default: () => <div>order-form-page</div> }))
 vi.mock('@/pages/Clients/Clients', () => ({ default: () => <div>clients-page</div> }))
 vi.mock('@/pages/Providers/Providers', () => ({ default: () => <div>providers-page</div> }))
+vi.mock('@/pages/Users/Users', () => ({ default: () => <div>users-page</div> }))
 
 function authenticate() {
   localStorage.setItem('token', 'access-token')
@@ -141,5 +142,18 @@ describe('App routes', () => {
     expect(await screen.findByText('providers-page')).toBeTruthy()
     expect(screen.getByRole('link', { name: 'Proveedores' }).getAttribute('aria-current')).toBe('page')
     expect(screen.getByRole('link', { name: 'Dashboard' }).getAttribute('aria-current')).toBeNull()
+  })
+
+  it('keeps the compact rail when navigating to Usuarios', async () => {
+    authenticate()
+    renderAt('#/')
+
+    expect(await screen.findByText('dashboard-page')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Contraer menú lateral' }))
+    fireEvent.click(screen.getByRole('link', { name: 'Usuarios' }))
+
+    expect(await screen.findByText('users-page')).toBeTruthy()
+    expect(screen.getByRole('complementary', { name: 'Navegación principal' }).getAttribute('data-collapsed')).toBe('true')
+    expect(screen.getByRole('link', { name: 'Usuarios' }).getAttribute('aria-current')).toBe('page')
   })
 })

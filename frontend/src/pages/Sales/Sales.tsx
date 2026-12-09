@@ -6,7 +6,7 @@ import KpiStrip from '@/components/KpiStrip/KpiStrip'
 import styles from './Sales.module.css'
 import listStyles from '@/pages/listPage.module.css'
 import PageHeader from '@/components/PageHeader/PageHeader'
-import CommandBar from '@/components/CommandBar/CommandBar'
+import ProgressiveFilters from '@/components/ProgressiveFilters/ProgressiveFilters'
 import DataCard from '@/components/DataCard/DataCard'
 import InlineNotice from '@/components/InlineNotice/InlineNotice'
 import DateFilterInput from '@/components/DateFilterInput/DateFilterInput'
@@ -40,6 +40,8 @@ export default function Sales() {
 
   const [selectedUser, setSelectedUser] = useState<number | ''>('')
   const [selectedClient, setSelectedClient] = useState<number | ''>('')
+  const [selectedClientLabel, setSelectedClientLabel] = useState('')
+  const [selectedUserLabel, setSelectedUserLabel] = useState('')
   const [noClient, setNoClient] = useState(false)
   const [selectedPaymentMethod, setSelectedPaymentMethod] = useState('')
   const [selectedDeliveryStatus, setSelectedDeliveryStatus] = useState('')
@@ -73,15 +75,13 @@ export default function Sales() {
     setNotice('Venta eliminada exitosamente.')
   }
 
-  const clientFilterActive = noClient || !!selectedClient
-
-  const hasActiveFilters = !!selectedUser || clientFilterActive || !!selectedPaymentMethod || !!selectedDeliveryStatus || !!selectedPaymentStatus || !!startDate || !!endDate
-
   function clearFilters() {
     setSelectedUser('')
     setSelectedClient('')
+    setSelectedClientLabel('')
     setNoClient(false)
     setSelectedPaymentMethod('')
+    setSelectedUserLabel('')
     setSelectedDeliveryStatus('')
     setSelectedPaymentStatus('')
     setStartDate('')
@@ -129,63 +129,21 @@ export default function Sales() {
       ]} />
 
       <div className={listStyles.tableSection}>
-        <CommandBar showSearch={false} hasActiveFilters={hasActiveFilters} onClearFilters={clearFilters}>
-
-          <SearchSelect
-            label="Usuario"
-            value={selectedUser}
-            onChange={v => { setSelectedUser(v); setPage(1) }}
-            fetchOptions={fetchUsers}
-            emptyLabel="Todos los Usuarios"
-          />
-
-          <SearchSelect
-            label="Cliente"
-            value={noClient ? -1 : selectedClient}
-            onChange={v => {
-              setNoClient(v === -1)
-              setSelectedClient(v === -1 ? '' : v)
-              setPage(1)
-            }}
-            fetchOptions={fetchClients}
-            emptyLabel="Todos los Clientes"
-            specialOption={{ value: -1, label: 'Sin cliente' }}
-          />
-
-          <FilterSelect
-            label="Método pago"
-            value={selectedPaymentMethod}
-            onChange={v => { setSelectedPaymentMethod(v); setPage(1) }}
-            options={Object.entries(paymentMethodLabel).map(([value, label]) => ({ value, label }))}
-          />
-
-          <FilterSelect
-            label="Entrega"
-            value={selectedDeliveryStatus}
-            onChange={v => { setSelectedDeliveryStatus(v); setPage(1) }}
-            options={Object.entries(deliveryStatusLabel).map(([value, label]) => ({ value, label }))}
-          />
-
-          <FilterSelect
-            label="Estado pago"
-            value={selectedPaymentStatus}
-            onChange={v => { setSelectedPaymentStatus(v); setPage(1) }}
-            options={Object.entries(paymentStatusLabel).map(([value, label]) => ({ value, label }))}
-          />
-
-          <DateFilterInput
-            value={startDate}
-            onChange={v => { setStartDate(v); setPage(1) }}
-            label="Fecha inicio"
-          />
-
-          <DateFilterInput
-            value={endDate}
-            onChange={v => { setEndDate(v); setPage(1) }}
-            label="Fecha fin"
-          />
-
-        </CommandBar>
+        <ProgressiveFilters
+          showSearch={false}
+            primary={<><SearchSelect label="Cliente" filterKey="client" value={noClient ? -1 : selectedClient} onChange={(v, option) => { setNoClient(v === -1); setSelectedClient(v === -1 ? '' : v); setSelectedClientLabel(option?.name ?? ''); setPage(1) }} fetchOptions={fetchClients} emptyLabel="Todos" specialOption={{ value: -1, label: 'Sin cliente' }} /><FilterSelect filterKey="payment" label="Estado pago" value={selectedPaymentStatus} onChange={v => { setSelectedPaymentStatus(v); setPage(1) }} options={Object.entries(paymentStatusLabel).map(([value, label]) => ({ value, label }))} emptyLabel="Todos" /></>}
+            secondary={<><SearchSelect label="Usuario" filterKey="user" value={selectedUser} onChange={(v, option) => { setSelectedUser(v); setSelectedUserLabel(option?.name ?? ''); setPage(1) }} fetchOptions={fetchUsers} emptyLabel="Todos" /><FilterSelect filterKey="method" label="Método pago" value={selectedPaymentMethod} onChange={v => { setSelectedPaymentMethod(v); setPage(1) }} options={Object.entries(paymentMethodLabel).map(([value, label]) => ({ value, label }))} emptyLabel="Todos" /><FilterSelect filterKey="delivery" label="Entrega" value={selectedDeliveryStatus} onChange={v => { setSelectedDeliveryStatus(v); setPage(1) }} options={Object.entries(deliveryStatusLabel).map(([value, label]) => ({ value, label }))} emptyLabel="Todos" /><DateFilterInput filterKey="start" value={startDate} onChange={v => { setStartDate(v); setPage(1) }} label="Fecha inicio" /><DateFilterInput filterKey="end" value={endDate} onChange={v => { setEndDate(v); setPage(1) }} label="Fecha fin" /></>}
+           activeFilters={[
+             ...(selectedClient || noClient ? [{ key: 'client', label: 'Cliente', value: noClient ? 'Sin cliente' : selectedClientLabel || `#${selectedClient}`, onRemove: () => { setSelectedClient(''); setSelectedClientLabel(''); setNoClient(false); setPage(1) } }] : []),
+            ...(selectedPaymentStatus ? [{ key: 'payment', label: 'Estado de pago', value: paymentStatusLabel[selectedPaymentStatus] ?? selectedPaymentStatus, onRemove: () => { setSelectedPaymentStatus(''); setPage(1) } }] : []),
+             ...(selectedUser ? [{ key: 'user', label: 'Usuario', value: selectedUserLabel || `#${selectedUser}`, onRemove: () => { setSelectedUser(''); setSelectedUserLabel(''); setPage(1) } }] : []),
+            ...(selectedPaymentMethod ? [{ key: 'method', label: 'Método de pago', value: paymentMethodLabel[selectedPaymentMethod] ?? selectedPaymentMethod, onRemove: () => { setSelectedPaymentMethod(''); setPage(1) } }] : []),
+            ...(selectedDeliveryStatus ? [{ key: 'delivery', label: 'Entrega', value: deliveryStatusLabel[selectedDeliveryStatus] ?? selectedDeliveryStatus, onRemove: () => { setSelectedDeliveryStatus(''); setPage(1) } }] : []),
+             ...(startDate ? [{ key: 'start', label: 'Desde', value: startDate.split('-').reverse().join('/'), onRemove: () => { setStartDate(''); setPage(1) } }] : []),
+             ...(endDate ? [{ key: 'end', label: 'Hasta', value: endDate.split('-').reverse().join('/'), onRemove: () => { setEndDate(''); setPage(1) } }] : []),
+          ]}
+          onClear={clearFilters}
+        />
 
         <DataCard>
           <DataTable

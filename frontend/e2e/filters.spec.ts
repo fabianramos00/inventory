@@ -61,6 +61,23 @@ function salesRoutes(): Routes {
   }
 }
 
+test('Ventas: muestra todos los filtros en la cuadrícula desktop y no desborda la página', async ({ page }) => {
+  await bootstrap(page)
+  await mockApi(page, salesRoutes())
+  await page.setViewportSize({ width: 1280, height: 720 })
+  await page.goto('/#/sales')
+
+  for (const name of ['Cliente', 'Estado pago', 'Usuario', 'Método pago', 'Entrega']) {
+    await expect(page.getByRole('button', { name, exact: true })).toBeVisible()
+    await expect(page.getByRole('button', { name, exact: true })).toContainText('Todos')
+  }
+  await expect(page.getByRole('textbox', { name: 'Fecha inicio día' })).toBeVisible()
+  await expect(page.getByRole('textbox', { name: 'Fecha fin día' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Más filtros', exact: true })).toHaveCount(0)
+  await expect(page.getByRole('dialog', { name: 'Filtros' })).toHaveCount(0)
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+})
+
 test('Ventas: el campo de fecha es editable y solo el botón abre el calendario', async ({ page }) => {
   await bootstrap(page)
   await mockApi(page, salesRoutes())
@@ -151,12 +168,12 @@ test('Ventas: escribir DD/MM/YYYY aplica el filtro y borrar el campo lo limpia',
   await expect(day).toHaveValue('15')
   await expect(month).toHaveValue('01')
   await expect(year).toHaveValue('2026')
-  await expect(page.getByRole('button', { name: 'Limpiar filtros' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Quitar filtros' })).toBeVisible()
   await expect.poll(() => lastParams(calls, salesPath).start_date).toBe('2026-01-15T05:00:00.000Z')
 
   await day.fill('')
   await expect(day).toHaveValue('')
-  await expect(page.getByRole('button', { name: 'Limpiar filtros' })).toBeHidden()
+  await expect(page.getByRole('button', { name: 'Quitar filtros' })).toBeHidden()
 
   // Clearing returns the query key to the cached empty-filter key, so force a
   // fresh request with another filter and confirm start_date is gone.
@@ -194,7 +211,7 @@ test('Ventas: los filtros envían los parámetros esperados y "Sin cliente" usa 
   await page.getByRole('option', { name: 'Cliente Uno' }).click()
   await expect.poll(() => lastParams(calls, salesPath).client_id).toBe('3')
 
-  await page.getByRole('button', { name: 'Cliente Uno', exact: true }).click()
+  await page.getByRole('button', { name: 'Cliente', exact: true }).click()
   await page.getByRole('option', { name: 'Sin cliente' }).click()
   await expect.poll(() => lastParams(calls, salesPath).no_client).toBe('true')
 

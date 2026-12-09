@@ -3,7 +3,7 @@ import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { Plus, Eye, Trash2 } from 'lucide-react'
 import styles from './Inventory.module.css'
 import PageHeader from '@/components/PageHeader/PageHeader'
-import CommandBar from '@/components/CommandBar/CommandBar'
+import ProgressiveFilters from '@/components/ProgressiveFilters/ProgressiveFilters'
 import DataCard from '@/components/DataCard/DataCard'
 import FilterSelect from '@/components/FilterSelect/FilterSelect'
 import SearchSelect from '@/components/SearchSelect/SearchSelect'
@@ -123,6 +123,9 @@ export default function Inventory() {
   const [selectedCategory, setSelectedCategory] = useState<number | ''>('')
   const [selectedMaterial, setSelectedMaterial] = useState<number | ''>('')
   const [selectedBrand, setSelectedBrand] = useState<number | ''>('')
+  const [selectedCategoryLabel, setSelectedCategoryLabel] = useState('')
+  const [selectedMaterialLabel, setSelectedMaterialLabel] = useState('')
+  const [selectedBrandLabel, setSelectedBrandLabel] = useState('')
   const [selectedAvailability, setSelectedAvailability] = useState('')
 
   const [page, setPage] = useState(1)
@@ -161,6 +164,9 @@ export default function Inventory() {
     setSelectedCategory('')
     setSelectedMaterial('')
     setSelectedBrand('')
+    setSelectedCategoryLabel('')
+    setSelectedMaterialLabel('')
+    setSelectedBrandLabel('')
     setSelectedAvailability('')
     setPage(1)
   }
@@ -240,49 +246,32 @@ export default function Inventory() {
 
       {activeTab === 'productos' && <>
       <div className={styles.tableSection}>
-        <CommandBar
-          search={search}
-          onSearchChange={setSearch}
+         <ProgressiveFilters
+           search={search}
+           onSearchChange={setSearch}
+           searchFilterKey="search"
           placeholder="Nombre o ID..."
-          hasActiveFilters={hasActiveFilters}
-          onClearFilters={clearFilters}
-        >
-
-            <SearchSelect
-              label="Categoría"
-              value={selectedCategory}
-              onChange={v => { setSelectedCategory(v); setPage(1) }}
-              fetchOptions={fetchCategories}
-              emptyLabel="Todas las Categorías"
-            />
-
-            <SearchSelect
-              label="Material"
-              value={selectedMaterial}
-              onChange={v => { setSelectedMaterial(v); setPage(1) }}
-              fetchOptions={fetchMaterials}
-              emptyLabel="Todos los Materiales"
-            />
-
-            <SearchSelect
-              label="Marca"
-              value={selectedBrand}
-              onChange={v => { setSelectedBrand(v); setPage(1) }}
-              fetchOptions={fetchBrands}
-              emptyLabel="Todas las Marcas"
-            />
-
-            <FilterSelect
-              label="Disponibilidad"
-              value={selectedAvailability}
-              onChange={v => { setSelectedAvailability(v); setPage(1) }}
-              options={[
-                { value: 'in_stock', label: 'En Stock' },
-                { value: 'low_stock', label: 'Stock Bajo' },
-                { value: 'out_of_stock', label: 'Sin Stock' },
-              ]}
-            />
-        </CommandBar>
+           primary={
+             <>
+               <SearchSelect label="Categoría" value={selectedCategory} filterKey="category" onChange={(v, option) => { setSelectedCategory(v); setSelectedCategoryLabel(option?.name ?? ''); setPage(1) }} fetchOptions={fetchCategories} emptyLabel="Todas" />
+               <SearchSelect label="Material" value={selectedMaterial} filterKey="material" onChange={(v, option) => { setSelectedMaterial(v); setSelectedMaterialLabel(option?.name ?? ''); setPage(1) }} fetchOptions={fetchMaterials} emptyLabel="Todos" />
+               <SearchSelect label="Marca" value={selectedBrand} filterKey="brand" onChange={(v, option) => { setSelectedBrand(v); setSelectedBrandLabel(option?.name ?? ''); setPage(1) }} fetchOptions={fetchBrands} emptyLabel="Todas" />
+             </>
+           }
+          secondary={
+            <>
+               <FilterSelect filterKey="availability" label="Disponibilidad" value={selectedAvailability} onChange={v => { setSelectedAvailability(v); setPage(1) }} options={[{ value: 'in_stock', label: 'En Stock' }, { value: 'low_stock', label: 'Stock Bajo' }, { value: 'out_of_stock', label: 'Sin Stock' }]} emptyLabel="Todas" />
+            </>
+          }
+           activeFilters={[
+            ...(search ? [{ key: 'search', label: 'Buscar', value: search, onRemove: () => { setSearch(''); setPage(1) } }] : []),
+            ...(selectedAvailability ? [{ key: 'availability', label: 'Disponibilidad', value: ({ in_stock: 'En Stock', low_stock: 'Stock Bajo', out_of_stock: 'Sin Stock' } as Record<string, string>)[selectedAvailability], onRemove: () => { setSelectedAvailability(''); setPage(1) } }] : []),
+             ...(selectedCategory ? [{ key: 'category', label: 'Categoría', value: selectedCategoryLabel || `#${selectedCategory}`, onRemove: () => { setSelectedCategory(''); setSelectedCategoryLabel(''); setPage(1) } }] : []),
+             ...(selectedMaterial ? [{ key: 'material', label: 'Material', value: selectedMaterialLabel || `#${selectedMaterial}`, onRemove: () => { setSelectedMaterial(''); setSelectedMaterialLabel(''); setPage(1) } }] : []),
+             ...(selectedBrand ? [{ key: 'brand', label: 'Marca', value: selectedBrandLabel || `#${selectedBrand}`, onRemove: () => { setSelectedBrand(''); setSelectedBrandLabel(''); setPage(1) } }] : []),
+          ]}
+          onClear={clearFilters}
+        />
 
         <DataCard>
           <DataTable

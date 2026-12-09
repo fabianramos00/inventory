@@ -17,6 +17,7 @@ interface FilterSelectProps {
   options: FilterOption[]
   onChange: (value: string) => void
   emptyLabel?: string
+  filterKey?: string
 }
 
 export default function FilterSelect({
@@ -25,6 +26,7 @@ export default function FilterSelect({
   options,
   onChange,
   emptyLabel = 'Todos',
+  filterKey,
 }: FilterSelectProps) {
   const wrapperRef = useRef<HTMLDivElement>(null)
   const listId = useId()
@@ -33,7 +35,7 @@ export default function FilterSelect({
 
   useClickOutside(wrapperRef, () => close(), isOpen, listRef)
 
-  const selectedLabel = options.find(option => option.value === value)?.label || label
+  const selectedLabel = options.find(option => option.value === value)?.label || (value === '' ? emptyLabel : label)
 
   function select(next: string) {
     onChange(next)
@@ -42,6 +44,7 @@ export default function FilterSelect({
 
   return (
     <div className={styles.wrapper} ref={wrapperRef}>
+      <span className={styles.fieldLabel} id={`${listId}-label`}>{label}</span>
       <button
         ref={triggerRef}
         type="button"
@@ -51,6 +54,8 @@ export default function FilterSelect({
         aria-expanded={isOpen}
         aria-haspopup="listbox"
         aria-controls={listId}
+        aria-labelledby={`${listId}-label`}
+        data-filter-key={filterKey}
       >
         <span>{selectedLabel}</span>
         <ChevronDown

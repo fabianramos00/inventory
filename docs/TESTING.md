@@ -221,6 +221,12 @@ Layout regressions are covered by these specs:
 
 Date filter expectations (`e2e/filters.spec.ts`):
 
+- At desktop widths, all page filters render in the compact two-row grid;
+  there is no `Más filtros` control or desktop filter dialog, default values
+  use `Todas`/`Todos`, and the page has no horizontal overflow.
+- At mobile widths, filters are behind the accessible `Filtros` sheet with
+  modal semantics, focus trapping, Escape close, body-scroll locking, and
+  focus restoration.
 - The date field is an editable `DD/MM/YYYY` text input; clicking or focusing
   it does not open the calendar.
 - Only the calendar button (ARIA name starting with `Seleccionar fecha`) opens

@@ -1,7 +1,17 @@
 .wrapper {
   position: relative;
   display: inline-flex;
+  align-items: center;
+  gap: 8px;
   flex: 0 1 auto;
+}
+
+.fieldLabel {
+  color: var(--ink-meta);
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+  white-space: nowrap;
 }
 
 .trigger {
@@ -19,7 +29,14 @@
   color: var(--ink-2);
   white-space: nowrap;
   cursor: pointer;
+  min-width: 0;
   transition: background-color var(--motion-fast) var(--ease-standard), border-color var(--motion-fast) var(--ease-standard), color var(--motion-fast) var(--ease-standard);
+}
+
+.trigger > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .trigger:hover {
@@ -36,6 +53,7 @@
 }
 
 .chevron {
+  margin-left: auto;
   color: var(--ink-meta);
   flex-shrink: 0;
   transition: transform var(--motion-base) var(--ease-standard), color var(--motion-fast) var(--ease-standard);
@@ -68,6 +86,19 @@
 }
 
 @media (max-width: 767px) {
+  .wrapper {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 4px;
+    width: 100%;
+  }
+
+  .trigger {
+    width: 100%;
+    height: 44px;
+    justify-content: space-between;
+  }
+
   .dropdown {
     right: 0;
     left: auto;

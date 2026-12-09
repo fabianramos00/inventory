@@ -44,9 +44,7 @@ export default function App() {
                   <Route path="/clients" element={<Clients />} />
                   <Route path="/clients/:id" element={<ClientDetail />} />
                   <Route path="/providers" element={<Providers />} />
-                </Route>
-                <Route element={<SuperuserRoute />}>
-                  <Route element={<AppLayout />}>
+                  <Route element={<SuperuserRoute />}>
                     <Route path="/users" element={<Users />} />
                   </Route>
                 </Route>

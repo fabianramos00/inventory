@@ -270,14 +270,14 @@ describe('ClientDetail', () => {
     fireEvent.click(screen.getByRole('option', { name: 'Entregado' }))
     await waitFor(() => expect(lastSalesParam().filters.delivery_status).toBe('delivered'))
 
-    fireEvent.change(screen.getByLabelText('Desde día'), { target: { value: '02' } })
-    fireEvent.change(screen.getByLabelText('Desde mes'), { target: { value: '01' } })
-    fireEvent.change(screen.getByLabelText('Desde año'), { target: { value: '2026' } })
+    fireEvent.change(screen.getAllByLabelText('Desde día')[0], { target: { value: '02' } })
+    fireEvent.change(screen.getAllByLabelText('Desde mes')[0], { target: { value: '01' } })
+    fireEvent.change(screen.getAllByLabelText('Desde año')[0], { target: { value: '2026' } })
     await waitFor(() => expect(lastSalesParam().filters.start_date).toBe('2026-01-02'))
 
-    fireEvent.change(screen.getByLabelText('Hasta día'), { target: { value: '05' } })
-    fireEvent.change(screen.getByLabelText('Hasta mes'), { target: { value: '01' } })
-    fireEvent.change(screen.getByLabelText('Hasta año'), { target: { value: '2026' } })
+    fireEvent.change(screen.getAllByLabelText('Hasta día')[0], { target: { value: '05' } })
+    fireEvent.change(screen.getAllByLabelText('Hasta mes')[0], { target: { value: '01' } })
+    fireEvent.change(screen.getAllByLabelText('Hasta año')[0], { target: { value: '2026' } })
     await waitFor(() => expect(lastSalesParam().filters.end_date).toBe('2026-01-05'))
 
     const filters = lastSalesParam().filters
@@ -285,7 +285,7 @@ describe('ClientDetail', () => {
     expect(filters.payment_status).toBe('partial')
     expect(filters.delivery_status).toBe('delivered')
 
-    fireEvent.click(screen.getByRole('button', { name: 'Limpiar filtros' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Quitar filtros' }))
     await waitFor(() => {
       const cleared = lastSalesParam()
       expect(cleared.page).toBe(1)
