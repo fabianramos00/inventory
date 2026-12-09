@@ -8,6 +8,10 @@ export default function AppLayout() {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false)
   const [isScrimClosing, setIsScrimClosing] = useState(false)
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false)
+  const [isMediumRail, setIsMediumRail] = useState(() =>
+    typeof window.matchMedia === 'function'
+      && window.matchMedia('(min-width: 768px) and (max-width: 1023px)').matches,
+  )
   const menuButtonRef = useRef<HTMLButtonElement>(null)
   const location = useLocation()
 
@@ -69,11 +73,49 @@ export default function AppLayout() {
     return () => clearTimeout(timer)
   }, [isScrimClosing])
 
+  useEffect(() => {
+    if (typeof window.matchMedia !== 'function') return
+    const media = window.matchMedia('(min-width: 768px)')
+    let wasPersistent = media.matches
+    const handleBreakpointChange = (event: MediaQueryListEvent) => {
+      const activeElement = document.activeElement
+      const focusIsInSidebar = activeElement instanceof HTMLElement
+        && activeElement.closest('#app-sidebar') !== null
+
+      if (event.matches) {
+        setIsMobileMenuOpen(false)
+        setIsScrimClosing(false)
+        if (!wasPersistent && focusIsInSidebar) {
+          document.querySelector<HTMLButtonElement>('[data-sidebar-toggle]')?.focus()
+        }
+      } else if (wasPersistent && focusIsInSidebar) {
+        menuButtonRef.current?.focus()
+      }
+
+      wasPersistent = event.matches
+    }
+
+    media.addEventListener('change', handleBreakpointChange)
+    return () => media.removeEventListener('change', handleBreakpointChange)
+  }, [])
+
+  useEffect(() => {
+    if (typeof window.matchMedia !== 'function') return
+    const media = window.matchMedia('(min-width: 768px) and (max-width: 1023px)')
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- synchronize responsive rail semantics
+    setIsMediumRail(media.matches)
+    const handleChange = (event: MediaQueryListEvent) => setIsMediumRail(event.matches)
+    media.addEventListener('change', handleChange)
+    return () => media.removeEventListener('change', handleChange)
+  }, [])
+
   const toggleSidebar = () => {
     const newState = !isSidebarCollapsed
     setIsSidebarCollapsed(newState)
     localStorage.setItem('sidebarCollapsed', JSON.stringify(newState))
   }
+
+  const effectiveSidebarCollapsed = isSidebarCollapsed || isMediumRail
 
   return (
     <div className={styles.shell}>
@@ -108,11 +150,11 @@ export default function AppLayout() {
       <Sidebar
         isMobileMenuOpen={isMobileMenuOpen}
         closeMobileMenu={closeMobileMenu}
-        isCollapsed={isSidebarCollapsed}
+        isCollapsed={effectiveSidebarCollapsed}
         toggleCollapse={toggleSidebar}
       />
 
-      <main className={styles.main} data-collapsed={isSidebarCollapsed}>
+      <main className={styles.main} data-collapsed={effectiveSidebarCollapsed}>
         <div id="main-content" className={styles.content} tabIndex={-1}>
           <Outlet />
         </div>

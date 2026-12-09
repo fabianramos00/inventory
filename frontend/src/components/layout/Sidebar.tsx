@@ -92,8 +92,11 @@ export default function Sidebar({ isMobileMenuOpen, closeMobileMenu, isCollapsed
           type="button"
           onClick={toggleCollapse}
           className={styles.collapseBtn}
-          title={isCollapsed ? 'Expandir' : 'Contraer'}
+          data-sidebar-toggle
+          title={isCollapsed ? 'Expandir menú lateral' : 'Contraer menú lateral'}
           aria-label={isCollapsed ? 'Expandir menú lateral' : 'Contraer menú lateral'}
+          aria-expanded={!isCollapsed}
+          aria-controls="app-sidebar"
         >
           {isCollapsed ? <ChevronRight size={16} /> : <ChevronLeft size={16} />}
         </button>
@@ -117,6 +120,8 @@ export default function Sidebar({ isMobileMenuOpen, closeMobileMenu, isCollapsed
                         `${styles.navLink} ${isActive ? styles.navLinkActive : ''}`
                       }
                       title={isCollapsed ? item.label : undefined}
+                      aria-label={item.label}
+                      data-label={item.label}
                     >
                       {({ isActive }) => (
                         <>
