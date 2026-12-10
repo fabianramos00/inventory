@@ -138,6 +138,12 @@ change to `frontend`; it does not edit `frontend/`.
   for the current batch.
 - The manager must list the staged files and commit message before a developer
   runs `git commit`.
+- Before each commit, every AI agent must run the Ponytail over-engineering
+  review on the current diff. If Ponytail finds findings, report them and ask
+  the user whether to apply them or continue with the proposed commit; do not
+  silently apply or skip them. If the user chooses to continue, preserve the
+  findings in the commit proposal/verification note. If there are no findings,
+  proceed with the normal commit proposal gate.
 - Approval to implement is not approval to commit. Already-created commits must
   not be amended, rebased, or otherwise rewritten; use follow-up commits.
 - If the user does not mention committing, leave the work uncommitted and report
