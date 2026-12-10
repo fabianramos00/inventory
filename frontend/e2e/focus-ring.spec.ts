@@ -27,12 +27,6 @@ async function computed(locator: Locator, props: string[]): Promise<StyleMap> {
   }, props)
 }
 
-async function boxOf(locator: Locator) {
-  const box = await locator.boundingBox()
-  if (!box) throw new Error('element has no layout box')
-  return box
-}
-
 // Resolves a custom property the way the browser resolves it, so the expected
 // ring color comes from the token and not from a hardcoded hex.
 async function resolveToken(page: Page, token: string) {
@@ -214,7 +208,7 @@ test('9 skip link focus uses light ring and is visible', async ({ page }) => {
   await expect(skip).toBeVisible()
 })
 
-test('10 mobile filter row scrolls with ring clearance at 320px', async ({ page }) => {
+test('10 mobile Filtros sheet trigger shows a focus ring at 320px', async ({ page }) => {
   await bootstrap(page)
   await mockApi(page, salesRoutes())
   await page.setViewportSize({ width: 320, height: 600 })
@@ -223,36 +217,17 @@ test('10 mobile filter row scrolls with ring clearance at 320px', async ({ page 
   const noPageOverflow = await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)
   expect(noPageOverflow).toBeTruthy()
 
-  const row = page.locator('[class*="controlsBar"] > [class*="actions"]')
-  await expect(row).toBeVisible()
-  expect((await computed(row, ['overflowX'])).overflowX).toBe('auto')
-  // Web fonts resize the row after load; scrolling before they settle leaves
-  // the last trigger beyond the end of the scroll range.
+  const trigger = page.getByRole('button', { name: 'Filtros', exact: true })
+  await expect(trigger).toBeVisible()
   await page.evaluate(() => document.fonts.ready)
 
-  // The 2px ring sits 2px outside the control, so the scroll container must
-  // leave at least 4px of padding on each side or it clips the ring (plan R3).
-  const rowBox = await boxOf(row)
-
-  await row.evaluate(el => { el.scrollLeft = 0 })
-  const firstTrigger = row.locator('button').first()
   await page.keyboard.press('Tab')
-  await firstTrigger.focus()
-  await expect(firstTrigger).toBeFocused()
-  expect((await computed(firstTrigger, ['outlineStyle'])).outlineStyle).toBe('solid')
-  const firstBox = await boxOf(firstTrigger)
-  expect(firstBox.x - rowBox.x).toBeGreaterThanOrEqual(4)
+  await trigger.focus()
+  await expect(trigger).toBeFocused()
+  expect((await computed(trigger, ['outlineStyle'])).outlineStyle).toBe('solid')
 
-  await row.evaluate(el => { el.scrollLeft = el.scrollWidth })
-  const lastGroup = page.locator('[class*="dateFilterInput"]').last()
-  await lastGroup.locator('input').first().focus()
-  await expect(page.getByRole('textbox', { name: 'Fecha fin día' })).toBeFocused()
-  expect((await computed(lastGroup, ['outlineStyle'])).outlineStyle).toBe('solid')
-  await expect.poll(async () => {
-    const r = await boxOf(row)
-    const l = await boxOf(lastGroup)
-    return r.x + r.width - (l.x + l.width)
-  }).toBeGreaterThanOrEqual(4)
+  await trigger.click()
+  await expect(page.getByRole('dialog', { name: 'Filtros' })).toBeVisible()
 })
 
 test('11 forced colors shows solid 2px ring with no shadow', async ({ page }) => {

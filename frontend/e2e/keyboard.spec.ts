@@ -72,10 +72,10 @@ test('SearchSelect: ArrowDown abre y enfoca la búsqueda, flechas recorren, Esca
   await expect(page.getByPlaceholder('Buscar cliente...')).toBeFocused()
 
   await page.keyboard.press('ArrowDown')
-  await expect(page.getByRole('option', { name: 'Todos los Clientes' })).toBeFocused()
+  await expect(page.getByRole('option', { name: 'Todos' })).toBeFocused()
 
   await page.keyboard.press('ArrowUp')
-  await expect(page.getByRole('option', { name: 'Todos los Clientes' })).toBeFocused()
+  await expect(page.getByRole('option', { name: 'Todos' })).toBeFocused()
 
   await page.keyboard.press('Escape')
   await expect(page.getByRole('listbox')).toBeHidden()
