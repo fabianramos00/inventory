@@ -27,6 +27,14 @@
   border-color: var(--border-strong);
 }
 
+.trendCard,
+.railCard,
+.receivablesCard,
+.tableCard {
+  background-color: var(--glass-panel-bg);
+  background-image: var(--glass-sheen);
+}
+
 /* ── Dashboard hierarchy: trend → operations → follow-up ─────── */
 .mainGrid {
   display: grid;

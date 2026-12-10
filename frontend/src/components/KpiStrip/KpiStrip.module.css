@@ -27,6 +27,18 @@
   box-shadow: inset -1px 0 0 var(--dark-border), var(--glass-rim);
 }
 
+.kpiStrip[data-shape='money-money-count-count'] .kpiItem {
+  box-shadow: inset -1px 0 0 var(--glass-panel-border-soft);
+}
+
+.kpiStrip[data-shape='money-money-count-count'] .kpiItemLead {
+  box-shadow: inset -1px 0 0 var(--dark-border), var(--glass-rim);
+}
+
+.kpiStrip[data-shape='money-money-count-count'] .kpiItem:last-child {
+  box-shadow: none;
+}
+
 .kpiLabel {
   color: var(--ink-meta);
   font-size: 12px;
@@ -82,6 +94,12 @@
 
   .kpiStrip[data-lead='true'] > :last-child:nth-child(odd) {
     grid-column: auto;
+  }
+}
+
+@media (min-width: 768px) and (max-width: 1023px) {
+  .kpiStrip[data-shape='money-money-money-count'][data-lead='true'] > :first-child {
+    box-shadow: inset -1px 0 0 var(--dark-border), inset 0 -1px 0 var(--dark-border), var(--glass-rim);
   }
 }
 
