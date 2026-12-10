@@ -27,7 +27,7 @@
   border-color: var(--border-strong);
 }
 
-/* ── Grid: trend 8 + rail 4 ─────────────────────────────────── */
+/* ── Dashboard hierarchy: trend → operations → follow-up ─────── */
 .mainGrid {
   display: grid;
   grid-template-columns: 1fr;
@@ -37,33 +37,40 @@
 @media (min-width: 1024px) {
   .mainGrid {
     grid-template-columns: repeat(12, minmax(0, 1fr));
+    grid-template-areas:
+      "trend trend trend trend trend trend trend trend rail rail rail rail"
+      "debt debt debt debt products products products products products products products products";
     align-items: stretch;
   }
 
   .trendCard {
-    grid-column: span 8;
+    grid-area: trend;
+    min-height: 340px;
   }
 
   .rail {
-    grid-column: span 4;
+    grid-area: rail;
+    min-height: 340px;
   }
 
   .skeletonTrend {
-    grid-column: span 8;
+    grid-area: trend;
   }
 
   .skeletonRail {
-    grid-column: span 4;
+    grid-area: rail;
   }
 
   .skeletonReceivables,
   .receivablesCard {
-    grid-column: span 4;
+    grid-area: debt;
+    min-height: 260px;
   }
 
   .skeletonTable,
   .tableCard {
-    grid-column: span 8;
+    grid-area: products;
+    min-height: 320px;
   }
 
   .railCard {
@@ -172,6 +179,11 @@
   flex: 1;
   min-height: 24px;
   padding: 0 var(--card-pad);
+  border-bottom: 1px solid var(--glass-panel-border-soft);
+}
+
+.statusRow:last-child {
+  border-bottom: 0;
 }
 
 .statusLabel {
@@ -228,6 +240,11 @@
   flex: 1;
   min-height: 28px;
   padding: 0 var(--card-pad);
+  border-bottom: 1px solid var(--glass-panel-border-soft);
+}
+
+.stockRow:last-child {
+  border-bottom: 0;
 }
 
 .stockTop {
