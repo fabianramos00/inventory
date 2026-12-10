@@ -157,9 +157,25 @@ describe('Inventory products', () => {
 
     renderInventory()
 
-    expect(screen.getByRole('alert').textContent).toContain('No se pudieron cargar los datos.')
+    expect(screen.getByRole('alert').textContent).toContain('No se pudieron cargar los productos.')
     fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }))
     expect(refetch).toHaveBeenCalledTimes(1)
+  })
+
+  it('omits missing size details from the delete confirmation name', () => {
+    mocks.useInventory.mockImplementation(() => baseResult({
+      products: [product({
+        name: 'Cinta',
+        size_value: null,
+        measurement_unit: null,
+      })],
+    }))
+
+    renderInventory()
+    fireEvent.click(screen.getByRole('button', { name: 'Eliminar producto' }))
+
+    expect(screen.getByRole('dialog').textContent).toContain('"Cinta"')
+    expect(screen.getByRole('dialog').textContent).not.toContain('undefined')
   })
 
   it('shows skeleton rows while loading', () => {

@@ -199,7 +199,7 @@ export default function Inventory() {
       )}
 
       <KpiStrip cards={[
-        { label: 'Productos', value: formatNumber(stats?.totalProducts ?? 0), kind: 'count' },
+        { label: 'Productos', value: formatNumber(stats?.totalProducts ?? 0), kind: 'count', lead: true },
         { label: 'Stock total', value: formatNumber(stats?.totalStock ?? 0), kind: 'count' },
         { label: 'Stock bajo', value: formatNumber(stats?.lowStockCount ?? 0), kind: 'count' },
         { label: 'Valor total', value: formatCurrency(stats?.totalValue ?? 0), kind: 'money' },
@@ -278,13 +278,14 @@ export default function Inventory() {
             loading={isLoading}
             empty={products.length === 0}
             error={isError && products.length === 0}
+            errorText="No se pudieron cargar los productos."
             onRetry={refetch}
             loadingText="Cargando productos..."
             emptyText="No se encontraron productos."
             emptyAction={hasActiveFilters ? (
               <button className={styles.emptyAction} onClick={clearFilters}>Quitar filtros</button>
             ) : undefined}
-            minWidth="760px"
+            minWidth="820px"
             currentPage={page}
             hasNext={hasNext}
             skeletonRows={5}
@@ -355,6 +356,7 @@ export default function Inventory() {
                         <button
                           className="action-btn"
                           title="Ver producto"
+                          aria-label="Ver producto"
                           onClick={() => navigate(`/inventory/product/${p.id}`)}
                         >
                           <Eye size={15} />
@@ -362,7 +364,11 @@ export default function Inventory() {
                         <button
                           className="action-btn action-btn--destructive"
                           title="Eliminar"
-                          onClick={() => requestProductDelete({ id: p.id, name: p.name + ' ' + p.size_value + ' ' + p.measurement_unit?.abbreviation })}
+                          aria-label="Eliminar producto"
+                          onClick={() => requestProductDelete({
+                            id: p.id,
+                            name: [p.name, p.size_value, p.measurement_unit?.abbreviation].filter(Boolean).join(' '),
+                          })}
                         >
                           <Trash2 size={15} />
                         </button>
