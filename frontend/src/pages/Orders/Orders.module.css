@@ -3,9 +3,28 @@
   --progressive-filter-item-width: max-content;
 }
 
+.orderFilters :global([class*="clearFiltersBtn"]) {
+  margin-left: auto;
+  flex: 0 0 auto;
+}
+
 @media (max-width: 1199px) {
   .orderFilters {
     --progressive-filter-columns: repeat(3, max-content);
+  }
+
+  .orderFilters :global([class*="controlsBar"]) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .orderFilters :global([class*="actions"]) {
+    display: contents;
+  }
+
+  .orderFilters :global([class*="clearFiltersBtn"]) {
+    grid-column: 1 / -1;
+    justify-self: end;
   }
 }
 

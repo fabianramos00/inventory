@@ -64,7 +64,8 @@
   font-weight: 500;
 }
 
-.field:not(:has(.calendarPopover)):has(.segmentInput:focus-visible, .calendarButton:focus-visible) {
+.dateFilterInput:not([data-calendar-open='true']):has(.segmentInput:focus-visible, .calendarButton:focus-visible),
+.dateFilterInput[data-focus-restored='true'] {
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }

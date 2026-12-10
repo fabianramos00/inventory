@@ -8,7 +8,6 @@ import {
   ClipboardList,
   Users,
   ChevronLeft,
-  ChevronRight,
   LogOut,
   X,
 } from 'lucide-react'
@@ -98,7 +97,12 @@ export default function Sidebar({ isMobileMenuOpen, closeMobileMenu, isCollapsed
           aria-expanded={!isCollapsed}
           aria-controls="app-sidebar"
         >
-          {isCollapsed ? <ChevronRight size={16} /> : <ChevronLeft size={16} />}
+          <span
+            className={styles.collapseIcon}
+            aria-hidden="true"
+          >
+            <ChevronLeft size={16} />
+          </span>
         </button>
       </div>
 

@@ -125,7 +125,8 @@
   z-index: 1;
   min-width: 0;
   min-height: 100dvh;
-  transition: margin-left 240ms var(--ease-standard);
+  transition: margin-left 240ms linear;
+  overflow-x: clip;
 }
 
 .content {

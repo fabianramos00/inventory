@@ -6,6 +6,7 @@
   display: flex;
   flex-direction: column;
   width: var(--sidebar-w);
+  min-width: 0;
   height: calc(100dvh - 24px);
   overflow: visible;
   border: 1px solid var(--glass-chrome-border);
@@ -15,7 +16,7 @@
   -webkit-backdrop-filter: var(--glass-chrome-filter);
   backdrop-filter: var(--glass-chrome-filter);
   color: var(--dark-ink-1);
-  transition: width 240ms var(--ease-standard), transform 240ms var(--ease-standard);
+  transition: width 240ms linear, transform 240ms var(--ease-standard);
 }
 
 .sidebar::before {
@@ -43,15 +44,50 @@
   min-height: 64px;
   padding: 0 14px;
   border-bottom: 1px solid var(--dark-border);
+  transition: gap 240ms var(--ease-standard), padding 240ms var(--ease-standard), min-height 240ms var(--ease-standard);
 }
 
-.sidebar[data-collapsed='true'] .logoHeader {
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 12px;
-  min-height: 0;
-  padding: 16px 8px 12px;
+@media (min-width: 1024px) {
+  .logoHeader {
+    height: 64px;
+    transition: height 240ms var(--ease-standard), min-height 240ms var(--ease-standard), gap 240ms var(--ease-standard), padding 240ms var(--ease-standard), border-color 240ms var(--ease-standard);
+  }
+
+  .logoHeader::after {
+    content: '';
+    position: absolute;
+    top: 55px;
+    right: 0;
+    left: 0;
+    border-top: 1px solid transparent;
+    transition: border-color 240ms var(--ease-standard);
+  }
+
+  .logoHeader > .brandMark {
+    position: absolute;
+    top: 16px;
+    left: 14px;
+    transition: left 240ms var(--ease-standard);
+  }
+
+  .logoHeader > .brandText {
+    margin-left: 42px;
+  }
+
+  .sidebar[data-collapsed='true'] .logoHeader {
+    height: 0;
+    min-height: 0;
+    padding: 0;
+    border-bottom-color: transparent;
+  }
+
+  .sidebar[data-collapsed='true'] .logoHeader::after {
+    border-top-color: var(--dark-border);
+  }
+
+  .sidebar[data-collapsed='true'] .logoHeader > .brandMark {
+    left: 23px;
+  }
 }
 
 .brandMark {
@@ -73,10 +109,18 @@
 .brandText {
   flex: 1;
   min-width: 0;
+  max-width: 180px;
+  opacity: 1;
+  transform: translateX(0);
+  transition: max-width 240ms var(--ease-standard), opacity var(--motion-base) var(--ease-standard), transform 240ms var(--ease-standard);
 }
 
 .sidebar[data-collapsed='true'] .brandText {
-  display: none;
+  flex: 0 1 0;
+  max-width: 0;
+  opacity: 0;
+  pointer-events: none;
+  transform: translateX(-8px);
 }
 
 .brandName {
@@ -119,6 +163,20 @@
   transition: background-color var(--motion-fast) var(--ease-standard), color var(--motion-fast) var(--ease-standard);
 }
 
+.collapseIcon {
+  position: absolute;
+  inset: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transform: rotate(0);
+  transition: transform var(--motion-base) var(--ease-standard);
+}
+
+.sidebar[data-collapsed='true'] .collapseIcon {
+  transform: rotate(180deg);
+}
+
 .collapseBtn::before {
   content: '';
   position: absolute;
@@ -155,10 +213,17 @@
   overflow-clip-margin: 120px;
   overflow-y: auto;
   padding: 16px 12px;
+  transition: padding 240ms var(--ease-standard);
 }
 
 .sidebar[data-collapsed='true'] .nav {
   padding: 12px 8px;
+}
+
+@media (min-width: 1024px) {
+  .sidebar[data-collapsed='true'] .nav {
+    padding-top: 64px;
+  }
 }
 
 .navGroup + .navGroup {
@@ -178,10 +243,18 @@
   color: var(--dark-ink-3);
   font-size: 12px;
   font-weight: 500;
+  max-height: 20px;
+  opacity: 1;
+  overflow: hidden;
+  transform: translateY(0);
+  transition: max-height 240ms var(--ease-standard), opacity var(--motion-base) var(--ease-standard), transform 240ms var(--ease-standard), margin-bottom 240ms var(--ease-standard);
 }
 
 .sidebar[data-collapsed='true'] .menuLabel {
-  display: none;
+  max-height: 0;
+  margin-bottom: 0;
+  opacity: 0;
+  transform: translateY(-4px);
 }
 
 .navList {
@@ -205,7 +278,7 @@
   font-size: 14px;
   font-weight: 500;
   text-decoration: none;
-  transition: background-color var(--motion-fast) var(--ease-standard), color var(--motion-fast) var(--ease-standard);
+  transition: background-color var(--motion-fast) var(--ease-standard), color var(--motion-fast) var(--ease-standard), gap 240ms var(--ease-standard), padding 240ms var(--ease-standard);
 }
 
 .navLink:hover {
@@ -222,7 +295,7 @@
 .navIcon {
   flex-shrink: 0;
   color: var(--dark-ink-3);
-  transition: color var(--motion-fast) var(--ease-standard);
+  transition: color var(--motion-fast) var(--ease-standard), margin-left 240ms var(--ease-standard);
 }
 
 .navLinkActive .navIcon,
@@ -236,24 +309,28 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  max-width: 160px;
+  opacity: 1;
+  transform: translateX(0);
+  transition: max-width 240ms var(--ease-standard), opacity var(--motion-base) var(--ease-standard), transform 240ms var(--ease-standard);
 }
 
 .sidebar[data-collapsed='true'] .navLink {
-  justify-content: center;
+  justify-content: flex-start;
   padding: 0;
   box-shadow: none;
 }
 
+.sidebar[data-collapsed='true'] .navIcon {
+  margin-left: 23px;
+}
+
 .sidebar[data-collapsed='true'] .navLabel {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  margin: -1px;
-  overflow: hidden;
-  clip: rect(0, 0, 0, 0);
-  white-space: nowrap;
-  border: 0;
+  flex: 0 1 0;
+  max-width: 0;
+  opacity: 0;
+  pointer-events: none;
+  transform: translateX(-8px);
 }
 
 .navLink::after {
@@ -288,6 +365,7 @@
   position: relative;
   padding: 12px;
   border-top: 1px solid var(--dark-border);
+  transition: padding 240ms var(--ease-standard);
 }
 
 .userWell {
@@ -299,6 +377,7 @@
   border: 1px solid rgba(255, 255, 255, 0.08);
   border-radius: var(--radius-card);
   background: rgba(255, 255, 255, 0.04);
+  transition: gap 240ms var(--ease-standard), padding 240ms var(--ease-standard), border-color 240ms var(--ease-standard), background-color var(--motion-base) var(--ease-standard);
 }
 
 .sidebar[data-collapsed='true'] .footer {
@@ -307,8 +386,8 @@
 
 .sidebar[data-collapsed='true'] .userWell {
   flex-direction: column;
-  gap: 8px;
-  padding: 8px 0;
+  gap: 0;
+  padding: 0;
   border-color: transparent;
   background: transparent;
 }
@@ -331,10 +410,21 @@
 .userMeta {
   flex: 1;
   min-width: 0;
+  max-width: 180px;
+  max-height: 40px;
+  opacity: 1;
+  transform: translateX(0);
+  transition: max-width 240ms var(--ease-standard), max-height 240ms var(--ease-standard), opacity var(--motion-base) var(--ease-standard), transform 240ms var(--ease-standard);
 }
 
 .sidebar[data-collapsed='true'] .userMeta {
-  display: none;
+  flex: 0 1 0;
+  max-width: 0;
+  max-height: 0;
+  opacity: 0;
+  overflow: hidden;
+  pointer-events: none;
+  transform: translateX(-8px);
 }
 
 .userName {
@@ -389,6 +479,16 @@
     gap: 0;
     min-height: 0;
     padding: 16px 8px 12px;
+    border-bottom: 0;
+  }
+
+  .logoHeader::after {
+    content: '';
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    border-top: 1px solid var(--dark-border);
   }
 
   .brandText,
@@ -426,9 +526,14 @@
 
   .navLink,
   .sidebar[data-collapsed='true'] .navLink {
-    justify-content: center;
+    justify-content: flex-start;
     padding: 0;
     box-shadow: none;
+  }
+
+  .navIcon,
+  .sidebar[data-collapsed='true'] .navIcon {
+    margin-left: 23px;
   }
 
   .navLink:hover::after,
@@ -446,8 +551,8 @@
   .userWell,
   .sidebar[data-collapsed='true'] .userWell {
     flex-direction: column;
-    gap: 8px;
-    padding: 8px 0;
+    gap: 0;
+    padding: 0;
     border-color: transparent;
     background: transparent;
   }
@@ -567,6 +672,11 @@
     box-shadow: none;
   }
 
+  .navIcon,
+  .sidebar[data-collapsed='true'] .navIcon {
+    margin-left: 0;
+  }
+
   .navLink:hover {
     background: var(--surface-hover);
     color: var(--ink-1);
@@ -598,6 +708,11 @@
     overflow: visible;
     clip: auto;
     white-space: nowrap;
+    flex: 1;
+    max-width: none;
+    opacity: 1;
+    pointer-events: auto;
+    transform: none;
   }
 
   .sidebar[data-collapsed='true'] .navLink::after {
@@ -627,6 +742,11 @@
   .userMeta,
   .sidebar[data-collapsed='true'] .userMeta {
     display: block;
+    flex: 1;
+    max-width: none;
+    opacity: 1;
+    pointer-events: auto;
+    transform: none;
   }
 
   .avatar {

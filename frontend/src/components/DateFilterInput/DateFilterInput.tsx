@@ -76,6 +76,7 @@ function isoFromSegments({ day, month, year }: Segments) {
 
 export default function DateFilterInput({ value, onChange, label, filterKey }: DateFilterInputProps) {
   const [isOpen, setIsOpen] = useState(false)
+  const [focusRestored, setFocusRestored] = useState(false)
   const [segments, setSegments] = useState<Segments>(() => segmentsFromIso(value))
   const [isInvalid, setIsInvalid] = useState(false)
   const wrapperRef = useRef<HTMLDivElement>(null)
@@ -95,6 +96,7 @@ export default function DateFilterInput({ value, onChange, label, filterKey }: D
 
   function close(restoreFocus = false) {
     setIsOpen(false)
+    setFocusRestored(restoreFocus)
     if (restoreFocus) calendarButtonRef.current?.focus()
   }
 
@@ -198,6 +200,8 @@ export default function DateFilterInput({ value, onChange, label, filterKey }: D
   return (
     <div
       className={`${styles.dateFilterInput} ${value ? styles.filterActive : ''}`}
+      data-calendar-open={isOpen}
+      data-focus-restored={focusRestored}
       ref={wrapperRef}
       aria-invalid={isInvalid}
     >
@@ -253,7 +257,12 @@ export default function DateFilterInput({ value, onChange, label, filterKey }: D
           ref={calendarButtonRef}
           type="button"
           className={styles.calendarButton}
-          onClick={() => (isOpen ? close() : setIsOpen(true))}
+          onClick={() => {
+            setFocusRestored(false)
+            if (isOpen) close()
+            else setIsOpen(true)
+          }}
+          onBlur={() => setFocusRestored(false)}
           aria-expanded={isOpen}
           aria-haspopup="dialog"
           aria-controls={dialogId}
@@ -272,6 +281,7 @@ export default function DateFilterInput({ value, onChange, label, filterKey }: D
             onKeyDown={event => {
               if (event.key === 'Escape') {
                 event.preventDefault()
+                event.stopPropagation()
                 close(true)
               }
             }}
