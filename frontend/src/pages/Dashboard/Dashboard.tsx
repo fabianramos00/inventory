@@ -157,6 +157,10 @@ export default function Dashboard() {
     ventas: p.total_quantity_sold,
     revenue: p.total_sales_amount,
   }))
+  const trendDescriptionId = 'dashboard-trend-description'
+  const trendDescription = weeklyData
+    .map((item) => `${item.dia}: ${formatCurrency(item.ventas)}`)
+    .join('; ')
 
   return (
     <div className={styles.container}>
@@ -172,11 +176,14 @@ export default function Dashboard() {
       />
 
       {errors.summary && !summary ? (
-        <ErrorState
-          className={styles.summaryError}
-          message="No se pudieron cargar los indicadores."
-          onRetry={refetch.summary}
-        />
+        <div className={`${kpiStyles.kpiStrip} ${styles.summaryErrorFrame}`}>
+          <ErrorState
+            className={styles.summaryError}
+            message="No se pudieron cargar los indicadores."
+            onRetry={refetch.summary}
+            bare
+          />
+        </div>
       ) : (
         <KpiStrip cards={kpiCards} />
       )}
@@ -186,12 +193,20 @@ export default function Dashboard() {
           <div className={styles.chartBody}>
             {!trend || trend.length === 0 ? (
               errors.trend ? (
-                <ErrorState message="No se pudo cargar la tendencia de ventas." onRetry={refetch.trend} />
+                <ErrorState bare message="No se pudo cargar la tendencia de ventas." onRetry={refetch.trend} />
               ) : (
                 <p className={styles.cardEmpty}>Sin datos de tendencia de ventas.</p>
               )
             ) : (
-              <div className={styles.chart}>
+              <div
+                className={styles.chart}
+                role="img"
+                aria-label="Ventas de los últimos 7 días"
+                aria-describedby={trendDescriptionId}
+              >
+                <p id={trendDescriptionId} className={styles.srOnly}>
+                  Periodo de siete días. {trendDescription}.
+                </p>
                 <ResponsiveContainer width="100%" height={210}>
                   <LineChart data={weeklyData} margin={{ top: 12, right: 12, left: 0, bottom: 0 }}>
                     <CartesianGrid vertical={false} strokeDasharray="3 3" />
@@ -216,10 +231,10 @@ export default function Dashboard() {
                     <Line
                       type="linear"
                       dataKey="ventas"
-                      stroke="currentColor"
+                      stroke="var(--ink-2)"
                       strokeWidth={2}
                       dot={renderLineDot}
-                      activeDot={{ r: 4 }}
+                      activeDot={false}
                       isAnimationActive={false}
                     />
                   </LineChart>
@@ -239,7 +254,7 @@ export default function Dashboard() {
           <DataCard title="Pedidos" className={styles.railCard}>
             {orderStatusRows.length === 0 ? (
               errors.orderStatus ? (
-                <ErrorState message="No se pudo cargar el estado de pedidos." onRetry={refetch.orderStatus} />
+                <ErrorState bare message="No se pudo cargar el estado de pedidos." onRetry={refetch.orderStatus} />
               ) : (
                 <p className={styles.cardEmpty}>Sin datos de estado de pedidos.</p>
               )
@@ -268,7 +283,7 @@ export default function Dashboard() {
           >
             {lowStockData.length === 0 ? (
               errors.lowStock ? (
-                <ErrorState message="No se pudo cargar el stock bajo." onRetry={refetch.lowStock} />
+                <ErrorState bare message="No se pudo cargar el stock bajo." onRetry={refetch.lowStock} />
               ) : (
                 <p className={styles.cardEmpty}>Nada bajo el mínimo</p>
               )

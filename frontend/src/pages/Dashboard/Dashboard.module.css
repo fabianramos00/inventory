@@ -104,6 +104,16 @@
   width: 100%;
 }
 
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
 .chart :global(.recharts-cartesian-grid-horizontal line) {
   stroke: var(--border);
 }
@@ -145,9 +155,12 @@
   justify-content: space-between;
   gap: 16px;
   padding: 8px 10px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--glass-panel-border);
   border-radius: var(--radius-control);
-  background: var(--surface);
+  background: var(--glass-panel-bg-strong);
+  box-shadow: var(--glass-panel-highlight), var(--glass-panel-shadow);
+  -webkit-backdrop-filter: var(--glass-panel-filter-sm);
+  backdrop-filter: var(--glass-panel-filter-sm);
   font-size: 12px;
 }
 
@@ -401,7 +414,16 @@
 }
 
 .summaryError {
+  width: 100%;
   min-height: 92px;
+}
+
+.summaryErrorFrame {
+  min-height: 92px;
+}
+
+.trendCard .chartBody {
+  min-height: 250px;
 }
 
 /* ── Skeletons ──────────────────────────────────────────────── */
