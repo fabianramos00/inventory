@@ -170,6 +170,55 @@ describe('Providers search and pagination', () => {
     }))
   })
 
+  it('renders the provider name as a heading and names its row actions', async () => {
+    mocks.getProviders.mockResolvedValue({
+      data: { items: [provider({ name: 'Distribuidora Andina' })], has_next: false, skip: 0, limit: 10 },
+    })
+    renderProviders()
+
+    expect(await screen.findByRole('heading', { level: 2, name: 'Distribuidora Andina' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Editar proveedor Distribuidora Andina' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Eliminar proveedor Distribuidora Andina' })).toBeTruthy()
+  })
+
+  it('labels each contact value and shows a dash when it is empty', async () => {
+    mocks.getProviders.mockResolvedValue({
+      data: { items: [provider({ contact_info: null, email: null, phone: null })], has_next: false, skip: 0, limit: 10 },
+    })
+    renderProviders()
+
+    await screen.findByText('Proveedor 1')
+    for (const label of ['Contacto:', 'Correo:', 'Teléfono:']) {
+      expect(screen.getByText(label)).toBeTruthy()
+    }
+    expect(screen.getAllByText('—')).toHaveLength(3)
+  })
+
+  it('offers the create action in the empty state when there is no search', async () => {
+    mocks.getProviders.mockResolvedValue({ data: { items: [], has_next: false, skip: 0, limit: 10 } })
+    renderProviders()
+
+    await screen.findByText('No se encontraron proveedores.')
+    const emptyState = screen.getByText('No se encontraron proveedores.').parentElement as HTMLElement
+    fireEvent.click(within(emptyState).getByRole('button', { name: 'Nuevo Proveedor' }))
+
+    expect(await screen.findByRole('dialog', { name: 'Crear Nuevo Proveedor' })).toBeTruthy()
+  })
+
+  it('offers to clear the search in the empty state while searching', async () => {
+    mocks.getProviders.mockResolvedValue({ data: { items: [], has_next: false, skip: 0, limit: 10 } })
+    renderProviders()
+    await screen.findByText('No se encontraron proveedores.')
+
+    const search = screen.getByPlaceholderText('Buscar proveedor por nombre, correo o teléfono...')
+    fireEvent.change(search, { target: { value: 'zzz' } })
+    fireEvent.click(await screen.findByRole('button', { name: 'Quitar filtros' }))
+
+    expect((search as HTMLInputElement).value).toBe('')
+    const emptyState = screen.getByText('No se encontraron proveedores.').parentElement as HTMLElement
+    expect(within(emptyState).getByRole('button', { name: 'Nuevo Proveedor' })).toBeTruthy()
+  })
+
   it('shows the readable foreign key error on delete conflict', async () => {
     mocks.deleteProvider.mockRejectedValue(Object.assign(new Error('Request failed with status code 400'), {
       isAxiosError: true,
