@@ -1,6 +1,7 @@
 import { useState } from 'react'
-import { Plus, Phone, Mail, Edit, Trash2 } from 'lucide-react'
+import { Plus, Phone, Mail, User, Edit, Trash2 } from 'lucide-react'
 import styles from './Providers.module.css'
+import listStyles from '@/pages/listPage.module.css'
 import PageHeader from '@/components/PageHeader/PageHeader'
 import CommandBar from '@/components/CommandBar/CommandBar'
 import { providersApi } from '@/lib/api/providers'
@@ -99,13 +100,13 @@ export default function Providers() {
       }
 
   return (
-    <div className={styles.container}>
+    <div className={listStyles.container}>
       <PageHeader
         activeLabel="Gestión"
         title="Proveedores"
         action={
           <button className="btn-new" onClick={() => setIsCreateModalOpen(true)}>
-            <Plus size={16} strokeWidth={2.5} />
+            <Plus size={16} strokeWidth={2.5} aria-hidden="true" />
             <span>Nuevo Proveedor</span>
           </button>
         }
@@ -131,45 +132,68 @@ export default function Providers() {
         <>
           <div className={styles.gridContainer}>
             {providers.map(p => (
-              <div key={p.id} className={styles.providerCard}>
+              <article key={p.id} className={styles.providerCard}>
                 <div className={styles.cardHeader}>
                   <div className={styles.identity}>
                     <span className={styles.monogram} aria-hidden="true">{p.name.charAt(0).toUpperCase()}</span>
-                    <div className={styles.providerInfo}>
-                      <div className={styles.providerName}>{p.name}</div>
-                      {p.contact_info && <div className={styles.providerContact}>{p.contact_info}</div>}
-                    </div>
+                    <h2 className={styles.providerName}>{p.name}</h2>
                   </div>
                   <div className={styles.cardActions}>
-                    <button className="action-btn" onClick={() => openEditModal(p)} title="Editar">
-                      <Edit size={14} />
+                    <button
+                      type="button"
+                      className="action-btn"
+                      onClick={() => openEditModal(p)}
+                      title="Editar"
+                      aria-label={`Editar proveedor ${p.name}`}
+                    >
+                      <Edit size={14} aria-hidden="true" />
                     </button>
-                    <button className="action-btn action-btn--destructive" onClick={() => requestProviderDelete({ id: p.id, name: p.name })} title="Eliminar">
-                      <Trash2 size={14} />
+                    <button
+                      type="button"
+                      className="action-btn action-btn--destructive"
+                      onClick={() => requestProviderDelete({ id: p.id, name: p.name })}
+                      title="Eliminar"
+                      aria-label={`Eliminar proveedor ${p.name}`}
+                    >
+                      <Trash2 size={14} aria-hidden="true" />
                     </button>
                   </div>
                 </div>
 
                 <div className={styles.detailsList}>
-                  {p.email && (
-                    <div className={styles.detailItem}>
-                      <Mail size={14} className={styles.detailIcon} />
-                      <span>{p.email}</span>
-                    </div>
-                  )}
-                  {p.phone && (
-                    <div className={styles.detailItem}>
-                      <Phone size={14} className={styles.detailIcon} />
-                      <span>{p.phone}</span>
-                    </div>
-                  )}
+                  <div className={styles.detailItem}>
+                    <User size={14} className={styles.detailIcon} aria-hidden="true" />
+                    <span className={styles.srOnly}>Contacto:</span>
+                    <span className={styles.detailValue}>{p.contact_info || '—'}</span>
+                  </div>
+                  <div className={styles.detailItem}>
+                    <Mail size={14} className={styles.detailIcon} aria-hidden="true" />
+                    <span className={styles.srOnly}>Correo:</span>
+                    <span className={styles.detailValue}>{p.email || '—'}</span>
+                  </div>
+                  <div className={styles.detailItem}>
+                    <Phone size={14} className={styles.detailIcon} aria-hidden="true" />
+                    <span className={styles.srOnly}>Teléfono:</span>
+                    <span className={styles.detailValue}>{p.phone || '—'}</span>
+                  </div>
                 </div>
-              </div>
+              </article>
             ))}
           </div>
 
-          {providers.length === 0 && !isLoading && (
-            <div className={styles.emptyState}>No se encontraron proveedores.</div>
+          {providers.length === 0 && (
+            <div className={styles.emptyState}>
+              <p className={styles.emptyMessage}>No se encontraron proveedores.</p>
+              {search ? (
+                <button className="btn-ghost" type="button" onClick={() => setSearch('')}>
+                  Quitar filtros
+                </button>
+              ) : (
+                <button className="btn-ghost" type="button" onClick={() => setIsCreateModalOpen(true)}>
+                  Nuevo Proveedor
+                </button>
+              )}
+            </div>
           )}
 
           <Pagination

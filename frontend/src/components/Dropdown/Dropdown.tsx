@@ -12,6 +12,7 @@ export interface DropdownOption {
 }
 
 interface DropdownProps {
+  id?: string
   value: string
   options: DropdownOption[]
   onChange: (value: string) => void
@@ -21,6 +22,7 @@ interface DropdownProps {
 }
 
 export default function Dropdown({
+  id,
   value,
   options,
   onChange,
@@ -57,6 +59,7 @@ export default function Dropdown({
     <div className={styles.selectDropdown} ref={wrapperRef}>
       <button
         ref={triggerRef}
+        id={id ? `${id}-trigger` : undefined}
         type="button"
         className={`${styles.selectTrigger} ${value ? styles.selectTriggerActive : ''}`}
         onClick={() => (isOpen ? close() : setIsOpen(true))}

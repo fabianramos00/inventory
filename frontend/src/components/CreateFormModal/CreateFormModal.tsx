@@ -49,17 +49,26 @@ export default function CreateFormModal<T>({
     setValues(prev => ({ ...prev, [key]: value }))
   }
 
+  function focusField(key: unknown) {
+    if (typeof key !== 'string') return
+    const isSelect = fields.find(field => field.key === key)?.type === 'select'
+    document.getElementById(`${fieldIdPrefix}-${key}${isSelect ? '-trigger' : ''}`)?.focus()
+  }
+
   async function handleSave() {
     if (validationSchema) {
       const result = validationSchema.safeParse(values)
       if (!result.success) {
-        setError(result.error.issues[0]?.message ?? 'Datos inválidos')
+        const issue = result.error.issues[0]
+        setError(issue?.message ?? 'Datos inválidos')
+        focusField(issue?.path[0])
         return
       }
     }
     for (const field of fields) {
       if (field.required && !values[field.key].trim()) {
         setError(`El campo "${field.label}" es requerido`)
+        focusField(field.key)
         return
       }
     }
@@ -122,6 +131,7 @@ export default function CreateFormModal<T>({
                   />
                 ) : field.type === 'select' ? (
                   <Dropdown
+                    id={fieldId}
                     value={values[field.key]}
                     options={(field.options || []) as DropdownOption[]}
                     onChange={v => setValue(field.key, v)}
