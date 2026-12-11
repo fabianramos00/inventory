@@ -25,5 +25,10 @@ export function useOrder(id: string | undefined) {
     orderItems: itemsQuery.data ?? [],
     isLoading: orderQuery.isLoading || itemsQuery.isLoading,
     error: orderQuery.error ?? itemsQuery.error,
+    itemsError: itemsQuery.error,
+    retry: () => {
+      void orderQuery.refetch()
+      void itemsQuery.refetch()
+    },
   }
 }

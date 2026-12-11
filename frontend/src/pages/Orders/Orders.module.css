@@ -46,10 +46,23 @@
   white-space: nowrap;
 }
 
-.totalCell {
-  color: var(--ink-1);
-  font-size: 14px;
-  font-variant-numeric: tabular-nums;
+.colProvider {
+  width: 30%;
+  min-width: 150px;
+}
+
+.colTotal {
+  width: 120px;
+  white-space: nowrap;
+}
+
+.colStatus {
+  width: 128px;
+}
+
+.colActions {
+  width: 88px;
+  white-space: nowrap;
 }
 
 .statusCell {

@@ -83,7 +83,7 @@ describe('Orders list', () => {
     mocks.getOrders.mockRejectedValueOnce(new Error('API down'))
     renderOrders()
 
-    await screen.findByText('No se pudieron cargar los datos.')
+    await screen.findByText('No se pudieron cargar los pedidos.')
     expect(screen.queryByText('No se encontraron pedidos.')).toBeNull()
 
     mocks.getOrders.mockResolvedValue(orderPage())
@@ -91,7 +91,7 @@ describe('Orders list', () => {
 
     await screen.findByText('Ferretería Central')
     expect(mocks.getOrders).toHaveBeenCalledTimes(2)
-    expect(screen.queryByText('No se pudieron cargar los datos.')).toBeNull()
+    expect(screen.queryByText('No se pudieron cargar los pedidos.')).toBeNull()
   })
 
   it('deletes the selected order after confirming', async () => {

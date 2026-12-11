@@ -1,8 +1,12 @@
-import { useState, useEffect, useRef } from 'react'
+import { useState, useRef } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { ChevronLeft, Search, X, Loader, Package, Pencil, Check, Trash2, Plus } from 'lucide-react'
 import { useQueryClient } from '@tanstack/react-query'
 import styles from '../formPage.module.css'
+import orderStyles from './OrderForm.module.css'
+import FormPageSkeleton from '../FormPageSkeleton'
+import ErrorState from '@/components/ErrorState/ErrorState'
+import InlineNotice from '@/components/InlineNotice/InlineNotice'
 import { ordersApi } from '@/lib/api/orders'
 import { inventoryApi } from '@/lib/api/inventory'
 import { providersApi } from '@/lib/api/providers'
@@ -56,11 +60,7 @@ export default function OrderForm() {
   const isCreateMode = !id
   const queryClient = useQueryClient()
 
-  const { order, orderItems, isLoading: pageLoading, error: orderError } = useOrder(id)
-
-  useEffect(() => {
-    if (!isCreateMode && orderError) navigate('/orders')
-  }, [isCreateMode, orderError, navigate])
+  const { order, orderItems, isLoading: pageLoading, error: orderError, itemsError, retry } = useOrder(id)
 
   const [items, setItems] = useState<OrderItemDraft[]>([])
   const [isEditingItems, setIsEditingItems] = useState(false)
@@ -86,6 +86,8 @@ export default function OrderForm() {
   const [productSearch, setProductSearch] = useState('')
   const [productSearchOpen, setProductSearchOpen] = useState(false)
   const productSearchRef = useRef<HTMLDivElement>(null)
+  const productSearchInputRef = useRef<HTMLInputElement>(null)
+  const providerFieldRef = useRef<HTMLDivElement>(null)
 
   const [apiError, setApiError] = useState<string | null>(null)
   const [validationError, setValidationError] = useState<string | null>(null)
@@ -138,6 +140,7 @@ export default function OrderForm() {
   async function handleSaveDetails() {
     if (!order) return
     setIsSaving(true)
+    setApiError(null)
     try {
       const res = await ordersApi.updateOrder(order.id, buildUpdateOrderPayload({
         providerId,
@@ -203,6 +206,7 @@ export default function OrderForm() {
     }
     if (!order) return
     setDeletingItemId(item.id)
+    setApiError(null)
     try {
       const res = await ordersApi.deleteOrderItem(order.id, item.id)
       queryClient.setQueryData(['order', order.id], res.data)
@@ -224,6 +228,7 @@ export default function OrderForm() {
 
     if (item.id) {
       setSavingItemId(item.id)
+      setApiError(null)
       try {
         const payload = buildUpdateOrderItemPayload(item)
         const res = await ordersApi.updateOrderItem(order.id, item.id, payload)
@@ -248,6 +253,7 @@ export default function OrderForm() {
       return
     }
 
+    setApiError(null)
     try {
       const res = await ordersApi.addOrderItem(order.id, buildAddOrderItemPayload(item))
       queryClient.setQueryData(['order', order.id], res.data)
@@ -264,12 +270,40 @@ export default function OrderForm() {
     }
   }
 
-  const draftTotal = items.reduce((acc, item) => {
+  function draftSubtotal(item: OrderItemDraft) {
     const cost = item.unit_cost !== '' ? parseFloat(item.unit_cost) || 0 : 0
-    return acc + cost * Number(item.quantity)
-  }, 0)
+    return cost * Number(item.quantity)
+  }
 
-  const displayTotal = isCreateMode ? draftTotal : isEditingItems ? draftTotal : order?.total_amount ?? 0
+  const draftTotal = items.reduce((acc, item) => acc + draftSubtotal(item), 0)
+
+  const displayTotal = isCreateMode || isEditingItems ? draftTotal : order?.total_amount ?? 0
+
+  // Focuses the first invalid control so keyboard users land where the alert
+  // points; dropdown triggers are not registered inputs, so they are focused
+  // through the DOM.
+  function focusFirstInvalid() {
+    if (!providerId) {
+      setValidationError('Selecciona un proveedor.')
+      providerFieldRef.current?.querySelector<HTMLButtonElement>('[aria-haspopup="listbox"]')?.focus()
+      return true
+    }
+    if (items.length === 0) {
+      setValidationError('Agrega al menos un producto al pedido.')
+      productSearchInputRef.current?.focus()
+      return true
+    }
+    const invalid = items.find(item => {
+      const quantity = Number(item.quantity)
+      return !Number.isFinite(quantity) || quantity < 1
+    })
+    if (invalid) {
+      setValidationError('Todos los ítems deben tener una cantidad mayor a 0.')
+      document.getElementById(`order-item-${invalid.product_id}-quantity`)?.focus()
+      return true
+    }
+    return false
+  }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
@@ -277,21 +311,7 @@ export default function OrderForm() {
     setValidationError(null)
     setApiError(null)
 
-    if (!providerId) {
-      setValidationError('Selecciona un proveedor.')
-      return
-    }
-    if (items.length === 0) {
-      setValidationError('Agrega al menos un producto al pedido.')
-      return
-    }
-    for (const item of items) {
-      const quantity = Number(item.quantity)
-      if (!Number.isFinite(quantity) || quantity < 1) {
-        setValidationError('Todos los ítems deben tener una cantidad mayor a 0.')
-        return
-      }
-    }
+    if (focusFirstInvalid()) return
 
     setIsSubmitting(true)
     try {
@@ -310,13 +330,46 @@ export default function OrderForm() {
     }
   }
 
-  if (!isCreateMode && (pageLoading || !order)) {
+  if (!isCreateMode && pageLoading) {
+    return (
+      <FormPageSkeleton label="Cargando pedido">
+        <div className={styles.sectionsGrid}>
+          <section className={styles.card}>
+            <span className={styles.skeletonCardTitle} />
+            <span className={styles.skeletonSearch} />
+            {[1, 2].map(item => <span key={item} className={styles.skeletonItem} />)}
+          </section>
+          <div className={styles.rightColumn}>
+            <section className={styles.card}>
+              <span className={styles.skeletonCardTitle} />
+              <span className={styles.skeletonRow} />
+              <span className={styles.skeletonTotal} />
+            </section>
+            <section className={styles.card}>
+              <span className={styles.skeletonCardTitle} />
+              {[1, 2, 3].map(item => <span key={item} className={styles.skeletonField} />)}
+            </section>
+          </div>
+        </div>
+      </FormPageSkeleton>
+    )
+  }
+
+  if (!isCreateMode && !order) {
     return (
       <div className={styles.pageContainer}>
-        <div className={styles.loadingState}>
-          <Loader size={24} className={styles.spinner} />
-          <p>Cargando pedido...</p>
-        </div>
+        <section className={`${styles.card} ${styles.emptyState}`}>
+          <h1 className={styles.pageTitle}>Pedido no disponible</h1>
+          <ErrorState
+            message={orderError ? 'No se pudo cargar el pedido.' : 'El pedido ya no existe.'}
+            onRetry={orderError ? retry : undefined}
+            bare
+          />
+          <button type="button" className="btn-ghost" onClick={() => navigate('/orders')}>
+            <ChevronLeft size={15} aria-hidden="true" />
+            Volver a pedidos
+          </button>
+        </section>
       </div>
     )
   }
@@ -325,8 +378,14 @@ export default function OrderForm() {
     <form onSubmit={handleSubmit} className={styles.pageContainer}>
       <div className={styles.pageHeader}>
         <div className={styles.headerLeft}>
-          <button type="button" onClick={() => navigate('/orders')} className={styles.backButton} title="Volver a pedidos">
-            <ChevronLeft size={20} />
+          <button
+            type="button"
+            onClick={() => navigate('/orders')}
+            className={`${styles.backButton} ${orderStyles.backButton}`}
+            title="Volver a pedidos"
+            aria-label="Volver a pedidos"
+          >
+            <ChevronLeft size={20} aria-hidden="true" />
           </button>
           <div className={styles.headerContent}>
             <div className={styles.breadcrumb}>
@@ -341,7 +400,7 @@ export default function OrderForm() {
                 {isCreateMode ? 'Crear pedido' : (order?.provider.name ?? '')}
               </h1>
               {!isCreateMode && order && (
-                <span className={`badge ${orderStatusBadge[order.status] ?? 'badge--warning'}`}>
+                <span className={`badge ${orderStatusBadge[order.status] ?? 'badge--neutral'}`}>
                   {orderStatusLabel[order.status] ?? order.status}
                 </span>
               )}
@@ -353,14 +412,15 @@ export default function OrderForm() {
             <button type="button" onClick={() => navigate('/orders')} className="btn-ghost">
               Cancelar
             </button>
-            <button type="submit" disabled={isSubmitting} className={`btn-primary ${styles.btnDisabled}`}>
-              {isSubmitting ? <><Loader size={15} className={styles.spinnerDark} /> Guardando...</> : 'Guardar Pedido'}
-            </button>
           </div>
         )}
       </div>
 
-      {apiError && <div className={styles.errorBox} role="alert">{apiError}</div>}
+      {apiError && (
+        <InlineNotice tone="error" onClose={() => setApiError(null)}>
+          {apiError}
+        </InlineNotice>
+      )}
       {validationError && <div className={styles.errorBox} role="alert">{validationError}</div>}
 
       <div className={styles.sectionsGrid}>
@@ -389,10 +449,12 @@ export default function OrderForm() {
           {itemsEditable && (
             <div className={styles.productSearchWrapper} ref={productSearchRef}>
               <div className={styles.productSearchField}>
-                <Search size={14} className={styles.searchIcon} />
+                <Search size={14} className={styles.searchIcon} aria-hidden="true" />
                 <input
+                  ref={productSearchInputRef}
                   type="text"
                   className={styles.productSearchInput}
+                  aria-label="Buscar producto"
                   placeholder={isCreateMode ? 'Buscar producto por nombre o SKU...' : 'Agregar producto por nombre o SKU...'}
                   value={productSearch}
                   onChange={e => {
@@ -401,7 +463,7 @@ export default function OrderForm() {
                   }}
                   autoComplete="off"
                 />
-                {productLoading && <Loader size={13} className={styles.searchSpinner} />}
+                {productLoading && <Loader size={13} className={styles.searchSpinner} aria-hidden="true" />}
               </div>
               {productSearchOpen && (
                 <div className={styles.productResults}>
@@ -430,7 +492,7 @@ export default function OrderForm() {
                         </div>
                         <div className={styles.productOptionMeta}>
                           <span className={styles.productOptionSku}>{product.sku}</span>
-                          <span className={styles.productOptionPrice}>$ {(product.cost ?? 0).toFixed(2)}</span>
+                          <span className={styles.productOptionPrice}>{formatCurrency(product.cost ?? 0)}</span>
                         </div>
                       </button>
                     ))
@@ -440,9 +502,15 @@ export default function OrderForm() {
             </div>
           )}
 
-          {(isCreateMode ? items.length === 0 : orderItems.length === 0 && items.length === 0) ? (
+          {!isCreateMode && itemsError && orderItems.length === 0 && items.length === 0 ? (
+            <ErrorState
+              message="No se pudieron cargar los productos."
+              onRetry={retry}
+              bare
+            />
+          ) : (isCreateMode ? items.length === 0 : orderItems.length === 0 && items.length === 0) ? (
             <div className={styles.emptyItems}>
-              <Package size={28} className={styles.emptyIcon} />
+              <Package size={28} className={styles.emptyIcon} aria-hidden="true" />
               <p>{isCreateMode ? 'Busca y selecciona productos para agregar al pedido' : 'Sin productos registrados'}</p>
             </div>
           ) : (
@@ -469,30 +537,32 @@ export default function OrderForm() {
                         {!isCreateMode && (
                           <button
                             type="button"
-                            className={styles.itemSaveBtn}
+                            className={`${styles.itemSaveBtn} ${orderStyles.touchTarget}`}
                             onClick={() => handleSaveItem(item.product_id)}
                             disabled={savingItemId === item.id || deletingItemId === item.id}
                             title="Guardar cambios"
+                            aria-label={`Guardar cambios del ítem ${item.product_name}`}
                           >
                             {savingItemId === item.id
-                              ? <Loader size={13} className={styles.spinner} />
-                              : <Check size={13} />}
+                              ? <Loader size={13} className={styles.spinner} aria-hidden="true" />
+                              : <Check size={13} aria-hidden="true" />}
                           </button>
                         )}
                         <button
                           type="button"
-                          className={styles.removeBtn}
+                          className={`${styles.removeBtn} ${orderStyles.touchTarget}`}
                           onClick={() => handleRemoveItem(item.product_id)}
                           disabled={deletingItemId === item.id || savingItemId === item.id}
                           title={isCreateMode ? 'Quitar producto' : item.id ? 'Eliminar ítem' : 'Descartar'}
+                          aria-label={`${isCreateMode ? 'Quitar' : item.id ? 'Eliminar' : 'Descartar'} ítem ${item.product_name}`}
                         >
                           {deletingItemId === item.id
-                            ? <Loader size={13} className={styles.spinner} />
-                            : <X size={14} />}
+                            ? <Loader size={13} className={styles.spinner} aria-hidden="true" />
+                            : <X size={14} aria-hidden="true" />}
                         </button>
                       </div>
                     </div>
-                    <div className={styles.itemFieldsRow}>
+                    <div className={styles.itemFieldsRowFour}>
                       <div className={styles.itemField}>
                         <label className={styles.itemFieldLabel} htmlFor={`order-item-${item.product_id}-quantity`}>Cantidad</label>
                         <NumericInput
@@ -515,14 +585,19 @@ export default function OrderForm() {
                         />
                       </div>
                       <div className={styles.itemField}>
-                        <label className={styles.itemFieldLabel}>SKU prov.</label>
+                        <label className={styles.itemFieldLabel} htmlFor={`order-item-${item.product_id}-supplier-sku`}>SKU prov.</label>
                         <input
+                          id={`order-item-${item.product_id}-supplier-sku`}
                           type="text"
                           className={styles.inputField}
                           placeholder="Opcional"
                           value={item.supplier_sku}
                           onChange={e => updateItem(item.product_id, 'supplier_sku', e.target.value)}
                         />
+                      </div>
+                      <div className={styles.itemField}>
+                        <span className={styles.itemFieldLabel}>Subtotal</span>
+                        <span className={`${styles.mono} ${orderStyles.subtotalValue}`}>{formatCurrency(draftSubtotal(item))}</span>
                       </div>
                     </div>
                   </div>
@@ -544,7 +619,7 @@ export default function OrderForm() {
                     </div>
                     <div className={styles.itemField}>
                       <span className={styles.itemFieldLabel}>Costo unit.</span>
-                      <span className={styles.mono}>$ {item.unit_cost.toFixed(2)}</span>
+                      <span className={styles.mono}>{formatCurrency(item.unit_cost)}</span>
                     </div>
                     <div className={styles.itemField}>
                       <span className={styles.itemFieldLabel}>SKU prov.</span>
@@ -554,7 +629,7 @@ export default function OrderForm() {
                     </div>
                     <div className={styles.itemField}>
                       <span className={styles.itemFieldLabel}>Subtotal</span>
-                      <span className={styles.mono}>$ {item.subtotal.toFixed(2)}</span>
+                      <span className={styles.mono}>{formatCurrency(item.subtotal)}</span>
                     </div>
                   </div>
                 </div>
@@ -577,7 +652,7 @@ export default function OrderForm() {
             </dl>
             <div className={styles.receiptTotalRow}>
               <span className={styles.receiptTotalLabel}>{isCreateMode ? 'Total estimado' : 'Total'}</span>
-              <span className={styles.receiptTotalValue}>{formatCurrency(displayTotal)}</span>
+              <span className={styles.receiptTotalValue} aria-live="polite">{formatCurrency(displayTotal)}</span>
             </div>
           </section>
 
@@ -591,7 +666,7 @@ export default function OrderForm() {
                   {isEditingDetails ? (
                     <>
                       <button type="button" onClick={handleCancelEditDetails} className="btn-ghost">
-                        <X size={15} />
+                        <X size={15} aria-hidden="true" />
                         Cancelar
                       </button>
                       <button
@@ -600,12 +675,12 @@ export default function OrderForm() {
                         disabled={isSaving || !providerId}
                         className={`btn-ghost ${styles.btnDisabled}`}
                       >
-                        {isSaving ? <><Loader size={15} className={styles.spinner} /> Guardando...</> : <><Check size={15} /> Guardar</>}
+                        {isSaving ? <><Loader size={15} className={styles.spinner} aria-hidden="true" /> Guardando...</> : <><Check size={15} aria-hidden="true" /> Guardar</>}
                       </button>
                     </>
                   ) : (
                     <button type="button" onClick={handleStartEditDetails} className="btn-ghost">
-                      <Pencil size={15} />
+                      <Pencil size={15} aria-hidden="true" />
                       Editar
                     </button>
                   )}
@@ -617,7 +692,7 @@ export default function OrderForm() {
                 <dt className={styles.fieldLabel}>{isCreateMode ? 'Proveedor *' : 'Proveedor'}</dt>
                 {detailsEditable ? (
                   <dd className={styles.fieldValueFull}>
-                    <div className={styles.selectWithAction}>
+                    <div className={styles.selectWithAction} ref={providerFieldRef}>
                       <SearchSelect
                         label="Proveedor"
                         placeholder="Sin proveedor"
@@ -640,8 +715,9 @@ export default function OrderForm() {
                         className={styles.addClientBtn}
                         onClick={() => setShowCreateProvider(true)}
                         title="Crear nuevo proveedor"
+                        aria-label="Crear nuevo proveedor"
                       >
-                        <Plus size={14} />
+                        <Plus size={14} aria-hidden="true" />
                       </button>
                     </div>
                   </dd>
@@ -663,7 +739,7 @@ export default function OrderForm() {
                   </dd>
                 ) : (
                   <dd className={styles.fieldValue}>
-                    <span className={`badge ${orderStatusBadge[order?.status ?? 'pending'] ?? 'badge--warning'}`}>
+                    <span className={`badge ${orderStatusBadge[order?.status ?? 'pending'] ?? 'badge--neutral'}`}>
                       {orderStatusLabel[order?.status ?? 'pending'] ?? order?.status}
                     </span>
                   </dd>
@@ -683,7 +759,7 @@ export default function OrderForm() {
                   </dd>
                 ) : (
                   <dd className={styles.fieldValue}>
-                    <span className={`badge ${orderPaymentStatusBadge[order?.payment_status ?? 'pending'] ?? 'badge--warning'}`}>
+                    <span className={`badge ${orderPaymentStatusBadge[order?.payment_status ?? 'pending'] ?? 'badge--neutral'}`}>
                       {orderPaymentStatusLabel[order?.payment_status ?? 'pending'] ?? order?.payment_status}
                     </span>
                   </dd>
@@ -698,6 +774,18 @@ export default function OrderForm() {
               )}
             </dl>
           </section>
+
+          {isCreateMode && (
+            <button
+              type="submit"
+              disabled={isSubmitting}
+              className={`btn-primary ${orderStyles.savePrimary} ${styles.btnDisabled}`}
+            >
+              {isSubmitting
+                ? <><Loader size={15} className={styles.spinnerDark} aria-hidden="true" /> Guardando...</>
+                : 'Guardar Pedido'}
+            </button>
+          )}
         </div>
       </div>
 
@@ -710,7 +798,7 @@ export default function OrderForm() {
             </p>
           </div>
           <button type="button" onClick={() => setShowDeleteModal(true)} className={styles.dangerButton}>
-            <Trash2 size={15} />
+            <Trash2 size={15} aria-hidden="true" />
             Eliminar
           </button>
         </section>

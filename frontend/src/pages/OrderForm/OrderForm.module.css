@@ -1,0 +1,21 @@
+/* Order-page-only bits; the shared form anatomy lives in formPage.module.css. */
+
+.savePrimary {
+  width: 100%;
+}
+
+.subtotalValue {
+  line-height: var(--control-h);
+  color: var(--ink-1);
+  font-size: 14px;
+  font-weight: 500;
+}
+
+/* DS mobile rule: 44px touch targets. */
+@media (max-width: 767px) {
+  .touchTarget,
+  .backButton {
+    width: 44px;
+    height: 44px;
+  }
+}

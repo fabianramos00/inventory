@@ -59,6 +59,15 @@ export default function Orders() {
     setPage(1)
   }
 
+  const activeFilters = [
+    ...(selectedProvider ? [{ key: 'provider', label: 'Proveedor', value: selectedProviderLabel || `#${selectedProvider}`, onRemove: () => { setSelectedProvider(''); setSelectedProviderLabel(''); setPage(1) } }] : []),
+    ...(selectedStatus ? [{ key: 'status', label: 'Estado', value: orderStatusLabel[selectedStatus] ?? selectedStatus, onRemove: () => { setSelectedStatus(''); setPage(1) } }] : []),
+    ...(selectedPaymentStatus ? [{ key: 'payment', label: 'Estado de pago', value: orderPaymentStatusLabel[selectedPaymentStatus] ?? selectedPaymentStatus, onRemove: () => { setSelectedPaymentStatus(''); setPage(1) } }] : []),
+    ...(minDate ? [{ key: 'min', label: 'Desde', value: minDate.split('-').reverse().join('/'), onRemove: () => { setMinDate(''); setPage(1) } }] : []),
+    ...(maxDate ? [{ key: 'max', label: 'Hasta', value: maxDate.split('-').reverse().join('/'), onRemove: () => { setMaxDate(''); setPage(1) } }] : []),
+  ]
+  const hasActiveFilters = activeFilters.length > 0
+
   return (
     <div className={listStyles.container}>
       <PageHeader
@@ -76,14 +85,8 @@ export default function Orders() {
          <ProgressiveFilters className={styles.orderFilters} showSearch={false}
            primary={<><SearchSelect label="Proveedor" filterKey="provider" value={selectedProvider} onChange={(v, option) => { setSelectedProvider(v); setSelectedProviderLabel(option?.name ?? ''); setPage(1) }} fetchOptions={fetchProviders} emptyLabel="Todos" /><FilterSelect filterKey="status" label="Estado" value={selectedStatus} onChange={v => { setSelectedStatus(v); setPage(1) }} options={Object.entries(orderStatusLabel).filter(([value]) => value !== 'delivered').map(([value, label]) => ({ value, label }))} emptyLabel="Todos" /></>}
            secondary={<><FilterSelect filterKey="payment" label="Estado pago" value={selectedPaymentStatus} onChange={v => { setSelectedPaymentStatus(v); setPage(1) }} options={Object.entries(orderPaymentStatusLabel).map(([value, label]) => ({ value, label }))} /><DateFilterInput filterKey="min" value={minDate} onChange={v => { setMinDate(v); setPage(1) }} label="Fecha inicio" /><DateFilterInput filterKey="max" value={maxDate} onChange={v => { setMaxDate(v); setPage(1) }} label="Fecha fin" /></>}
-           activeFilters={[
-              ...(selectedProvider ? [{ key: 'provider', label: 'Proveedor', value: selectedProviderLabel || `#${selectedProvider}`, onRemove: () => { setSelectedProvider(''); setSelectedProviderLabel(''); setPage(1) } }] : []),
-            ...(selectedStatus ? [{ key: 'status', label: 'Estado', value: orderStatusLabel[selectedStatus] ?? selectedStatus, onRemove: () => { setSelectedStatus(''); setPage(1) } }] : []),
-            ...(selectedPaymentStatus ? [{ key: 'payment', label: 'Estado de pago', value: orderPaymentStatusLabel[selectedPaymentStatus] ?? selectedPaymentStatus, onRemove: () => { setSelectedPaymentStatus(''); setPage(1) } }] : []),
-             ...(minDate ? [{ key: 'min', label: 'Desde', value: minDate.split('-').reverse().join('/'), onRemove: () => { setMinDate(''); setPage(1) } }] : []),
-             ...(maxDate ? [{ key: 'max', label: 'Hasta', value: maxDate.split('-').reverse().join('/'), onRemove: () => { setMaxDate(''); setPage(1) } }] : []),
-          ]}
-          onClear={clearFilters}
+           activeFilters={activeFilters}
+           onClear={clearFilters}
         />
 
         <DataCard>
@@ -91,10 +94,14 @@ export default function Orders() {
             loading={isLoading}
             empty={orders.length === 0}
             error={isError && orders.length === 0}
+            errorText="No se pudieron cargar los pedidos."
             onRetry={refetch}
             loadingText="Cargando pedidos..."
             emptyText="No se encontraron pedidos."
-            minWidth="640px"
+            emptyAction={hasActiveFilters ? (
+              <button className="btn-ghost" onClick={clearFilters}>Quitar filtros</button>
+            ) : undefined}
+            minWidth="720px"
             skeletonRows={5}
             skeletonColumns={6}
             stickyFirstColumn
@@ -107,10 +114,10 @@ export default function Orders() {
               <tr>
                 <th scope="col" className={styles.colOrder}>Pedido</th>
                 <th scope="col" className={styles.colDate}>Fecha</th>
-                <th scope="col">Proveedor</th>
-                <th scope="col" className="num">Total</th>
-                <th scope="col">Estado</th>
-                <th scope="col" className="num">Acciones</th>
+                <th scope="col" className={styles.colProvider}>Proveedor</th>
+                <th scope="col" className={`${styles.colTotal} num`}>Total</th>
+                <th scope="col" className={styles.colStatus}>Estado</th>
+                <th scope="col" className={`${styles.colActions} num`}>Acciones</th>
               </tr>
             </thead>
             <tbody>
@@ -129,9 +136,9 @@ export default function Orders() {
                   <td className={styles.colDate}>
                     <span className={listStyles.dateCell}>{formatDate(o.order_date)}</span>
                   </td>
-                  <td><span className={listStyles.customerCell}>{o.provider.name}</span></td>
-                  <td className="num"><span className={styles.totalCell}>{formatCurrency(o.total_amount)}</span></td>
-                  <td>
+                  <td className={styles.colProvider}><span className={listStyles.customerCell}>{o.provider.name}</span></td>
+                  <td className={`${styles.colTotal} num`}><span className={listStyles.totalCell}>{formatCurrency(o.total_amount)}</span></td>
+                  <td className={styles.colStatus}>
                     <div className={styles.statusCell}>
                       <span className={'badge ' + (orderStatusBadge[o.status] ?? 'badge--neutral')}>
                         {orderStatusLabel[o.status] ?? o.status}
@@ -141,21 +148,23 @@ export default function Orders() {
                       </span>
                     </div>
                   </td>
-                  <td className="num">
+                  <td className={`${styles.colActions} num`}>
                     <div className={styles.rowActions}>
                       <button
                         className="action-btn"
                         onClick={() => navigate(`/orders/${o.id}`)}
                         title="Ver pedido"
+                        aria-label={`Abrir pedido #${o.id}`}
                       >
-                        <Eye size={14} />
+                        <Eye size={14} aria-hidden="true" />
                       </button>
                       <button
                         className="action-btn action-btn--destructive"
                         onClick={() => requestOrderDelete({ id: o.id, label: `Pedido #${o.id} — ${o.provider.name}` })}
                         title="Eliminar pedido"
+                        aria-label={`Eliminar pedido #${o.id}`}
                       >
-                        <Trash2 size={14} />
+                        <Trash2 size={14} aria-hidden="true" />
                       </button>
                     </div>
                   </td>
