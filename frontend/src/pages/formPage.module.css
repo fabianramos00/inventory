@@ -254,6 +254,12 @@
   backdrop-filter: blur(16px) saturate(150%);
 }
 
+/* After .card so the 32px padding overrides the shared card padding. */
+.emptyState {
+  align-items: flex-start;
+  padding: 32px;
+}
+
 .cardTitle {
   margin: 0;
   color: var(--ink-1);

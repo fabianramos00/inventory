@@ -343,6 +343,55 @@ describe('ProductForm', () => {
     expect(mocks.createProduct).not.toHaveBeenCalled()
   })
 
+  it('focuses the first invalid control instead of the first registered input', async () => {
+    renderProductForm('/inventory/create')
+
+    await screen.findByRole('heading', { name: 'Registro de producto' })
+    fireEvent.change(screen.getByPlaceholderText('Nombre del producto'), { target: { value: 'Martillo' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar Producto' }))
+
+    await waitFor(() => expect(document.activeElement).toBe(dropdownTrigger('categoría')))
+  })
+
+  it('does not ask for confirmation again after canceling without new changes', async () => {
+    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true)
+    renderProductForm()
+
+    await screen.findByRole('heading', { name: 'Martillo' })
+    fireEvent.click(screen.getByRole('button', { name: 'Editar' }))
+    fireEvent.change(screen.getByPlaceholderText('Nombre del producto'), { target: { value: 'Martillo editado' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }))
+    expect(confirmSpy).toHaveBeenCalledTimes(1)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Editar' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }))
+    expect(confirmSpy).toHaveBeenCalledTimes(1)
+    confirmSpy.mockRestore()
+  })
+
+  it('does not ask for confirmation after saving and reopening the editor', async () => {
+    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true)
+    renderProductForm()
+
+    await screen.findByRole('heading', { name: 'Martillo' })
+    fireEvent.click(screen.getByRole('button', { name: 'Editar' }))
+    fireEvent.change(screen.getByPlaceholderText('Nombre del producto'), { target: { value: 'Martillo Nuevo' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar' }))
+    await waitFor(() => expect(mocks.updateProduct).toHaveBeenCalledTimes(1))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Editar' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }))
+    expect(confirmSpy).not.toHaveBeenCalled()
+    confirmSpy.mockRestore()
+  })
+
+  it('announces the loading skeleton as a status', async () => {
+    mocks.getProduct.mockReturnValue(new Promise(() => {}))
+    renderProductForm()
+
+    expect(await screen.findByRole('status', { name: 'Cargando producto' })).toBeTruthy()
+  })
+
   it('sends only known fields when creating a brand from the modal', async () => {
     renderProductForm()
 

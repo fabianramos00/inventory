@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { ChevronLeft, Pencil, Loader, Check, X, Trash2 } from 'lucide-react'
 import { useQueryClient } from '@tanstack/react-query'
-import { useForm } from 'react-hook-form'
+import { useForm, type FieldErrors } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { inventoryApi } from '@/lib/api/inventory'
@@ -16,6 +16,8 @@ import InlineNotice from '@/components/InlineNotice/InlineNotice'
 import NumericInput from '@/components/NumericInput/NumericInput'
 import StockMeter from '@/components/StockMeter/StockMeter'
 import type { Product, FilterOption, CreateProductInput } from '@/types'
+import { getAPIErrorMessage } from '@/lib/apiError'
+import { formatCurrency } from '@/lib/utils'
 import styles from '../formPage.module.css'
 import pageStyles from './ProductForm.module.css'
 
@@ -65,6 +67,13 @@ const productSchema = z.object({
 
 type ProductFormInputs = z.infer<typeof productSchema>
 
+const DROPDOWN_TRIGGER_IDS: Partial<Record<keyof ProductFormInputs, string>> = {
+  category_id: 'category-trigger',
+  brand_id: 'brand-trigger',
+  material_id: 'material-trigger',
+  measurement_unit_id: 'measurementUnit-trigger',
+}
+
 function withOption(options: FilterOption[], option: FilterOption) {
   return options.some(o => o.id === option.id) ? options : [...options, option]
 }
@@ -91,11 +100,17 @@ export default function ProductForm() {
   const {
     register,
     handleSubmit,
-    formState: { errors, isSubmitting },
+    formState: { errors, isSubmitting, isDirty },
     watch,
     setValue,
+    getValues,
+    reset,
+    setFocus,
   } = useForm<ProductFormInputs>({
     resolver: zodResolver(productSchema),
+    // focusFirstInvalid owns error focus: it targets dropdown triggers, which
+    // RHF cannot focus because they are not registered inputs.
+    shouldFocusError: false,
     defaultValues: {
       name: '',
       sku: '',
@@ -147,6 +162,9 @@ export default function ProductForm() {
     setValue('cost', p.cost ?? 0)
     setValue('stock_quantity', p.stock_quantity ?? p.stock ?? 0)
     setValue('min_stock_quantity', p.low_stock_threshold ?? p.min_stock ?? 0)
+    // Rebase the dirty baseline on the populated values so Cancelar/save leave
+    // the form clean without rewriting the inputs.
+    reset(getValues(), { keepValues: true })
   }
 
   useEffect(() => {
@@ -154,12 +172,6 @@ export default function ProductForm() {
       populateForm(productData)
     }
   }, [isCreateMode, productData])
-
-  useEffect(() => {
-    if (!isCreateMode && productError) {
-      navigate('/inventory')
-    }
-  }, [isCreateMode, productError, navigate])
 
   async function submitCreateEntity(values: Record<string, string>): Promise<FilterOption> {
     switch (activeModal) {
@@ -197,6 +209,7 @@ export default function ProductForm() {
   }
 
   function handleCancel() {
+    if (isDirty && !window.confirm('¿Deseas descartar los cambios?')) return
     if (productData) populateForm(productData)
     setIsEditing(false)
     setOpenDropdownId(null)
@@ -253,19 +266,50 @@ export default function ProductForm() {
         setNotice('Producto actualizado exitosamente.')
       }
     } catch (error) {
-      const msg = error instanceof Error ? error.message :
-        isCreateMode ? 'Error al crear producto' : 'Error al actualizar producto'
-      setApiError(msg)
+      setApiError(getAPIErrorMessage(
+        error,
+        isCreateMode ? 'Error al crear producto' : 'Error al actualizar producto',
+      ))
     }
   }
 
   if (productLoading) {
     return (
       <div className={styles.pageContainer}>
-        <div className={styles.loadingState}>
-          <Loader size={24} className={styles.spinner} />
-          <p>Cargando producto...</p>
+        <div className={pageStyles.productSkeleton} role="status" aria-label="Cargando producto" aria-busy="true">
+          <div className={pageStyles.skeletonHeader}>
+            <span className={pageStyles.skeletonBack} />
+            <div className={pageStyles.skeletonHeading}>
+              <span className={pageStyles.skeletonBreadcrumb} />
+              <span className={pageStyles.skeletonTitle} />
+            </div>
+            <span className={pageStyles.skeletonAction} />
+          </div>
+          <div className={styles.sectionsGrid}>
+            <section className={styles.card}>
+              <span className={pageStyles.skeletonCardTitle} />
+              {[1, 2, 3, 4, 5, 6].map(item => <span key={item} className={pageStyles.skeletonField} />)}
+            </section>
+            <div className={styles.rightColumn}>
+              <section className={styles.card}><span className={pageStyles.skeletonCardTitle} />{[1, 2].map(item => <span key={item} className={pageStyles.skeletonField} />)}</section>
+              <section className={styles.card}><span className={pageStyles.skeletonCardTitle} />{[1, 2, 3].map(item => <span key={item} className={pageStyles.skeletonField} />)}</section>
+            </div>
+          </div>
         </div>
+      </div>
+    )
+  }
+
+  if (!isCreateMode && (productError || !productData)) {
+    return (
+      <div className={styles.pageContainer}>
+        <section className={`${styles.card} ${styles.emptyState}`} role="alert">
+          <h1 className={styles.pageTitle}>Producto no encontrado.</h1>
+          <button type="button" className="btn-ghost" onClick={() => navigate('/inventory')}>
+            <ChevronLeft size={15} />
+            Volver a inventario
+          </button>
+        </section>
       </div>
     )
   }
@@ -274,9 +318,24 @@ export default function ProductForm() {
   const threshold = productData ? (productData.low_stock_threshold ?? productData.min_stock ?? 0) : 0
   const status = getProductStatus(stock, threshold)
   const isFormActive = isEditing || isCreateMode
+  const fieldOrder: (keyof ProductFormInputs)[] = [
+    'name', 'sku', 'category_id', 'brand_id', 'material_id', 'size_value',
+    'measurement_unit_id', 'price', 'cost', 'stock_quantity', 'min_stock_quantity',
+  ]
+
+  function focusFirstInvalid(formErrors: FieldErrors<ProductFormInputs>) {
+    const first = fieldOrder.find(field => formErrors[field])
+    if (!first) return
+    const triggerId = DROPDOWN_TRIGGER_IDS[first]
+    if (triggerId) {
+      document.getElementById(triggerId)?.focus()
+      return
+    }
+    setFocus(first)
+  }
 
   return (
-    <form onSubmit={handleSubmit(onSubmit)} className={styles.pageContainer}>
+    <form onSubmit={handleSubmit(onSubmit, focusFirstInvalid)} className={styles.pageContainer}>
       <div className={styles.pageHeader}>
         <div className={styles.headerLeft}>
           <button
@@ -358,7 +417,7 @@ export default function ProductForm() {
         </InlineNotice>
       )}
 
-      {apiError && <div className={styles.errorBox}>{apiError}</div>}
+      {apiError && <div className={styles.errorBox} role="alert">{apiError}</div>}
 
       <div className={styles.sectionsGrid}>
         <section className={styles.card}>
@@ -556,7 +615,7 @@ export default function ProductForm() {
                   </dd>
                 ) : (
                   <dd className={`${styles.specValue} ${styles.mono}`}>
-                    $ {(productData?.price ?? 0).toFixed(2)}
+                    {formatCurrency(productData?.price ?? 0)}
                   </dd>
                 )}
               </div>
@@ -575,7 +634,7 @@ export default function ProductForm() {
                   </dd>
                 ) : (
                   <dd className={`${styles.specValue} ${styles.mono}`}>
-                    $ {(productData?.cost ?? 0).toFixed(2)}
+                    {formatCurrency(productData?.cost ?? 0)}
                   </dd>
                 )}
               </div>

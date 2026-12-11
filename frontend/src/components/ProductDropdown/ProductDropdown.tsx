@@ -160,6 +160,7 @@ export default function ProductDropdown({
         <div className={`${styles.dropdownWrapper} ${isOpen ? styles.dropdownWrapperOpen : ''}`}>
           <button
             ref={triggerRef}
+            id={`${id}-trigger`}
             type="button"
             className={styles.dropdownButton}
             onClick={() => onOpenChange(isOpen ? null : id)}
@@ -168,6 +169,8 @@ export default function ProductDropdown({
             aria-expanded={isOpen}
             aria-haspopup="listbox"
             aria-controls={listId}
+            aria-invalid={Boolean(error)}
+            aria-describedby={error ? `${id}-error` : undefined}
           >
             <span>{displayLabel}</span>
             <ChevronDown size={16} />
@@ -227,7 +230,7 @@ export default function ProductDropdown({
           <Plus size={16} />
         </button>
       </div>
-      {error && <p className={styles.errorMessage}>{error}</p>}
+      {error && <p id={`${id}-error`} className={styles.errorMessage}>{error}</p>}
     </div>
   )
 }
