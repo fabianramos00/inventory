@@ -5,6 +5,7 @@ import { ChevronLeft, Search, X, Loader, Package, Plus, Pencil, Check, Trash2, W
 import { useQueryClient } from '@tanstack/react-query'
 import styles from '../formPage.module.css'
 import saleStyles from './SaleForm.module.css'
+import FormPageSkeleton from '../FormPageSkeleton'
 import { salesApi } from '@/lib/api/sales'
 import { getAPIErrorMessage, getApiErrorCode } from '@/lib/apiError'
 import { clientsApi } from '@/lib/api/clients'
@@ -16,6 +17,7 @@ import Dropdown from '@/components/Dropdown/Dropdown'
 import SalePaymentModal from '@/components/SalePaymentModal/SalePaymentModal'
 import ClientPaymentDetailModal from '@/components/ClientPaymentDetailModal/ClientPaymentDetailModal'
 import InlineNotice from '@/components/InlineNotice/InlineNotice'
+import ErrorState from '@/components/ErrorState/ErrorState'
 import NumericInput from '@/components/NumericInput/NumericInput'
 import DiscardChangesModal from './DiscardChangesModal'
 import { paymentStatusLabel, paymentStatusBadge, deliveryStatusLabel, deliveryStatusBadge, paymentMethodLabel } from '@/lib/constants'
@@ -76,11 +78,7 @@ export default function SaleForm() {
   const isCreateMode = !id
   const queryClient = useQueryClient()
 
-  const { sale, saleItems, payments, paymentsHasNext, paymentsLoading, paymentsFetching, paymentsError, loadMorePayments, retryPayments, isLoading: pageLoading, error: saleError } = useSale(id)
-
-  useEffect(() => {
-    if (!isCreateMode && saleError) navigate(returnTo)
-  }, [isCreateMode, saleError, navigate, returnTo])
+  const { sale, saleItems, payments, paymentsHasNext, paymentsLoading, paymentsFetching, paymentsError, loadMorePayments, retryPayments, retrySale, retryItems, isLoading: pageLoading, error: saleError, itemsError: saleItemsError } = useSale(id)
 
   const [items, setItems] = useState<SaleItemDraft[]>([])
   const [isEditingItems, setIsEditingItems] = useState(false)
@@ -211,6 +209,7 @@ export default function SaleForm() {
       return
     }
     setIsSaving(true)
+    setApiError(null)
     try {
       const res = await salesApi.updateSale(sale.id, {
         client_id: clientId || null,
@@ -229,6 +228,7 @@ export default function SaleForm() {
 
   function handlePaymentSuccess(updatedSale: Sale, amount: number) {
     setShowPaymentModal(false)
+    setApiError(null)
     queryClient.setQueryData(['sale', updatedSale.id], updatedSale)
     invalidateSaleData(queryClient, updatedSale.id)
     setSuccessNotice(`Pago de ${formatCurrency(amount)} registrado. Saldo pendiente: ${formatCurrency(updatedSale.debt_amount)}.`)
@@ -246,6 +246,7 @@ export default function SaleForm() {
       queryClient.setQueryData(['sale', sale.id], res.data)
       invalidateSaleData(queryClient, sale.id)
       setSuccessNotice(`Pago eliminado. Saldo pendiente: ${formatCurrency(res.data.debt_amount)}.`)
+      setApiError(null)
       setPaymentToDelete(null)
     } catch (err) {
       if (getApiErrorCode(err) === 'PAYMENT_LINKED_TO_CLIENT_PAYMENT') {
@@ -532,13 +533,49 @@ export default function SaleForm() {
 
   const canPay = !isCreateMode && !!sale && sale.debt_amount > 0 && sale.payment_status !== 'paid'
 
-  if (!isCreateMode && (pageLoading || !sale)) {
+  if (!isCreateMode && pageLoading) {
     return (
-      <div className={styles.pageContainer}>
-        <div className={styles.loadingState}>
-          <Loader size={24} className={styles.spinner} />
-          <p>Cargando venta...</p>
+      <FormPageSkeleton label="Cargando venta" className={saleStyles.salePage}>
+        <div className={saleStyles.saleGrid}>
+          <div className={saleStyles.leftColumn}>
+            <section className={styles.card}>
+              <span className={styles.skeletonCardTitle} />
+              <span className={styles.skeletonSearch} />
+              {[1, 2].map(item => <span key={item} className={styles.skeletonItem} />)}
+            </section>
+          </div>
+          <div className={styles.rightColumn}>
+            <section className={styles.card}>
+              <span className={styles.skeletonCardTitle} />
+              <span className={styles.skeletonRow} />
+              <span className={styles.skeletonRow} />
+              <span className={styles.skeletonTotal} />
+            </section>
+            <section className={styles.card}>
+              <span className={styles.skeletonCardTitle} />
+              {[1, 2, 3].map(item => <span key={item} className={styles.skeletonField} />)}
+            </section>
+          </div>
         </div>
+      </FormPageSkeleton>
+    )
+  }
+
+  if (!isCreateMode && !sale) {
+    return (
+      <div className={`${styles.pageContainer} ${saleStyles.salePage}`}>
+        <section className={`${styles.card} ${styles.emptyState}`}>
+          <h1 className={styles.pageTitle}>Venta no disponible</h1>
+          <ErrorState
+            message={saleError ? 'No se pudo cargar la venta.' : 'La venta ya no existe.'}
+            onRetry={saleError ? retrySale : undefined}
+            bare
+          />
+          <button type="button" className="btn-ghost" onClick={() => navigate(returnTo)}>
+            <ChevronLeft size={15} />
+            Volver a ventas
+          </button>
+        </section>
       </div>
     )
   }
@@ -550,10 +587,11 @@ export default function SaleForm() {
           <button
             type="button"
             onClick={isCreateMode ? handleCancelCreate : () => navigate(returnTo)}
-            className={styles.backButton}
+            className={`${styles.backButton} ${saleStyles.saleBackButton}`}
             title={returnTo === '/sales' ? 'Volver a ventas' : 'Volver'}
+            aria-label={returnTo === '/sales' ? 'Volver a ventas' : 'Volver'}
           >
-            <ChevronLeft size={20} />
+            <ChevronLeft size={20} aria-hidden="true" />
           </button>
           <div className={styles.headerContent}>
             <div className={styles.breadcrumb}>
@@ -568,7 +606,7 @@ export default function SaleForm() {
                 {isCreateMode ? 'Crear venta' : (sale?.client?.name ?? 'Sin cliente')}
               </h1>
               {!isCreateMode && sale && (
-                <span className={`badge ${paymentStatusBadge[sale.payment_status] ?? 'badge--warning'}`}>
+                <span className={`badge ${paymentStatusBadge[sale.payment_status] ?? 'badge--neutral'}`}>
                   {paymentStatusLabel[sale.payment_status] ?? sale.payment_status}
                 </span>
               )}
@@ -767,7 +805,13 @@ export default function SaleForm() {
               </div>
             )}
 
-            {(isCreateMode ? items.length === 0 : saleItems.length === 0 && items.length === 0) ? (
+            {!isCreateMode && saleItemsError && saleItems.length === 0 && items.length === 0 ? (
+              <ErrorState
+                message="No se pudieron cargar los productos."
+                onRetry={() => { void retryItems() }}
+                bare
+              />
+            ) : (isCreateMode ? items.length === 0 : saleItems.length === 0 && items.length === 0) ? (
               <div className={styles.emptyItems}>
                 <Package size={28} className={styles.emptyIcon} />
                 <p>{isCreateMode ? 'Busca y selecciona productos para agregar a la venta' : 'Sin productos registrados'}</p>
@@ -1180,8 +1224,9 @@ export default function SaleForm() {
                           className={styles.addClientBtn}
                           onClick={() => setShowCreateClient(true)}
                           title="Crear nuevo cliente"
+                          aria-label="Crear nuevo cliente"
                         >
-                          <Plus size={14} />
+                          <Plus size={14} aria-hidden="true" />
                         </button>
                       </div>
                       {clientError && <span className={styles.fieldError} role="alert">{clientError}</span>}
@@ -1224,7 +1269,7 @@ export default function SaleForm() {
                   <div className={styles.fieldRow}>
                     <dt className={styles.fieldLabel}>Estado entrega</dt>
                     <dd className={styles.fieldValue}>
-                      <span className={`badge ${deliveryStatusBadge[sale?.delivery_status ?? 'pending'] ?? 'badge--warning'}`}>
+                      <span className={`badge ${deliveryStatusBadge[sale?.delivery_status ?? 'pending'] ?? 'badge--neutral'}`}>
                         {deliveryStatusLabel[sale?.delivery_status ?? 'pending'] ?? sale?.delivery_status}
                       </span>
                     </dd>

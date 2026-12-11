@@ -1248,3 +1248,62 @@
     backdrop-filter: none;
   }
 }
+
+/* ── Loading skeleton ────────────────────────────────────────────────
+   Static bars that mirror the form page frame; no pulse and no layout jump.
+   Pages can tune bar heights through the two custom properties. */
+
+.skeletonHeader {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 76px;
+  padding: 16px 20px;
+  border: 1px solid var(--glass-panel-border);
+  border-radius: var(--radius-card);
+  background: var(--glass-panel-bg-strong);
+}
+
+.skeletonHeading {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.skeletonBack,
+.skeletonBreadcrumb,
+.skeletonTitle,
+.skeletonAction,
+.skeletonCardTitle,
+.skeletonSearch,
+.skeletonItem,
+.skeletonRow,
+.skeletonTotal,
+.skeletonField {
+  display: block;
+  background: var(--skeleton-bg);
+  border-radius: var(--radius-control);
+}
+
+.skeletonBack { width: 40px; height: 40px; }
+.skeletonBreadcrumb { width: 120px; height: 12px; }
+.skeletonTitle { width: min(320px, 70%); height: 24px; }
+.skeletonAction { width: 112px; height: var(--skeleton-action-h, var(--control-h)); }
+.skeletonCardTitle { width: 160px; height: 20px; }
+.skeletonSearch { width: 100%; height: var(--control-h); }
+.skeletonItem { width: 100%; height: 96px; }
+.skeletonRow { width: 100%; height: 14px; }
+.skeletonTotal { width: 70%; height: 30px; align-self: flex-end; }
+.skeletonField { width: 100%; height: var(--skeleton-field-h, var(--control-h)); }
+
+@media (max-width: 767px) {
+  .skeletonHeader {
+    padding: 14px 16px;
+  }
+
+  .skeletonAction {
+    width: 96px;
+  }
+}

@@ -49,7 +49,7 @@ export default function Sales() {
   const [startDate, setStartDate] = useState('')
   const [endDate, setEndDate] = useState('')
 
-  const { sales, hasNext, stats, isLoading, isFetching, isError, refetch, deleteMutation } = useSales({
+  const { sales, hasNext, stats, statsLoading, isLoading, isFetching, isError, refetch, deleteMutation } = useSales({
     page,
     filters: {
       user_id: selectedUser,
@@ -102,6 +102,17 @@ export default function Sales() {
 
   const porCobrar = Math.max(stats.totalAmountSum - stats.amountPaidSum, 0)
 
+  const activeFilters = [
+    ...(selectedClient || noClient ? [{ key: 'client', label: 'Cliente', value: noClient ? 'Sin cliente' : selectedClientLabel || `#${selectedClient}`, onRemove: () => { setSelectedClient(''); setSelectedClientLabel(''); setNoClient(false); setPage(1) } }] : []),
+    ...(selectedPaymentStatus ? [{ key: 'payment', label: 'Estado de pago', value: paymentStatusLabel[selectedPaymentStatus] ?? selectedPaymentStatus, onRemove: () => { setSelectedPaymentStatus(''); setPage(1) } }] : []),
+    ...(selectedUser ? [{ key: 'user', label: 'Usuario', value: selectedUserLabel || `#${selectedUser}`, onRemove: () => { setSelectedUser(''); setSelectedUserLabel(''); setPage(1) } }] : []),
+    ...(selectedPaymentMethod ? [{ key: 'method', label: 'Método de pago', value: paymentMethodLabel[selectedPaymentMethod] ?? selectedPaymentMethod, onRemove: () => { setSelectedPaymentMethod(''); setPage(1) } }] : []),
+    ...(selectedDeliveryStatus ? [{ key: 'delivery', label: 'Entrega', value: deliveryStatusLabel[selectedDeliveryStatus] ?? selectedDeliveryStatus, onRemove: () => { setSelectedDeliveryStatus(''); setPage(1) } }] : []),
+    ...(startDate ? [{ key: 'start', label: 'Desde', value: startDate.split('-').reverse().join('/'), onRemove: () => { setStartDate(''); setPage(1) } }] : []),
+    ...(endDate ? [{ key: 'end', label: 'Hasta', value: endDate.split('-').reverse().join('/'), onRemove: () => { setEndDate(''); setPage(1) } }] : []),
+  ]
+  const hasActiveFilters = activeFilters.length > 0
+
   return (
     <div className={listStyles.container}>
       <PageHeader
@@ -121,7 +132,7 @@ export default function Sales() {
         </InlineNotice>
       )}
 
-      <KpiStrip cards={[
+      <KpiStrip loading={statsLoading} cards={[
         { label: 'Total vendido', value: formatCurrency(stats.totalAmountSum), kind: 'money' },
         { label: 'Cobrado', value: formatCurrency(stats.amountPaidSum), kind: 'money' },
         { label: 'Por cobrar', value: formatCurrency(porCobrar), kind: 'money', tone: porCobrar > 0 ? 'negative' : undefined },
@@ -131,17 +142,9 @@ export default function Sales() {
       <div className={listStyles.tableSection}>
         <ProgressiveFilters
           showSearch={false}
-            primary={<><SearchSelect label="Cliente" filterKey="client" value={noClient ? -1 : selectedClient} onChange={(v, option) => { setNoClient(v === -1); setSelectedClient(v === -1 ? '' : v); setSelectedClientLabel(option?.name ?? ''); setPage(1) }} fetchOptions={fetchClients} emptyLabel="Todos" specialOption={{ value: -1, label: 'Sin cliente' }} /><FilterSelect filterKey="payment" label="Estado pago" value={selectedPaymentStatus} onChange={v => { setSelectedPaymentStatus(v); setPage(1) }} options={Object.entries(paymentStatusLabel).map(([value, label]) => ({ value, label }))} emptyLabel="Todos" /></>}
-            secondary={<><SearchSelect label="Usuario" filterKey="user" value={selectedUser} onChange={(v, option) => { setSelectedUser(v); setSelectedUserLabel(option?.name ?? ''); setPage(1) }} fetchOptions={fetchUsers} emptyLabel="Todos" /><FilterSelect filterKey="method" label="Método pago" value={selectedPaymentMethod} onChange={v => { setSelectedPaymentMethod(v); setPage(1) }} options={Object.entries(paymentMethodLabel).map(([value, label]) => ({ value, label }))} emptyLabel="Todos" /><FilterSelect filterKey="delivery" label="Entrega" value={selectedDeliveryStatus} onChange={v => { setSelectedDeliveryStatus(v); setPage(1) }} options={Object.entries(deliveryStatusLabel).map(([value, label]) => ({ value, label }))} emptyLabel="Todos" /><DateFilterInput filterKey="start" value={startDate} onChange={v => { setStartDate(v); setPage(1) }} label="Fecha inicio" /><DateFilterInput filterKey="end" value={endDate} onChange={v => { setEndDate(v); setPage(1) }} label="Fecha fin" /></>}
-           activeFilters={[
-             ...(selectedClient || noClient ? [{ key: 'client', label: 'Cliente', value: noClient ? 'Sin cliente' : selectedClientLabel || `#${selectedClient}`, onRemove: () => { setSelectedClient(''); setSelectedClientLabel(''); setNoClient(false); setPage(1) } }] : []),
-            ...(selectedPaymentStatus ? [{ key: 'payment', label: 'Estado de pago', value: paymentStatusLabel[selectedPaymentStatus] ?? selectedPaymentStatus, onRemove: () => { setSelectedPaymentStatus(''); setPage(1) } }] : []),
-             ...(selectedUser ? [{ key: 'user', label: 'Usuario', value: selectedUserLabel || `#${selectedUser}`, onRemove: () => { setSelectedUser(''); setSelectedUserLabel(''); setPage(1) } }] : []),
-            ...(selectedPaymentMethod ? [{ key: 'method', label: 'Método de pago', value: paymentMethodLabel[selectedPaymentMethod] ?? selectedPaymentMethod, onRemove: () => { setSelectedPaymentMethod(''); setPage(1) } }] : []),
-            ...(selectedDeliveryStatus ? [{ key: 'delivery', label: 'Entrega', value: deliveryStatusLabel[selectedDeliveryStatus] ?? selectedDeliveryStatus, onRemove: () => { setSelectedDeliveryStatus(''); setPage(1) } }] : []),
-             ...(startDate ? [{ key: 'start', label: 'Desde', value: startDate.split('-').reverse().join('/'), onRemove: () => { setStartDate(''); setPage(1) } }] : []),
-             ...(endDate ? [{ key: 'end', label: 'Hasta', value: endDate.split('-').reverse().join('/'), onRemove: () => { setEndDate(''); setPage(1) } }] : []),
-          ]}
+          primary={<><SearchSelect label="Cliente" filterKey="client" value={noClient ? -1 : selectedClient} onChange={(v, option) => { setNoClient(v === -1); setSelectedClient(v === -1 ? '' : v); setSelectedClientLabel(option?.name ?? ''); setPage(1) }} fetchOptions={fetchClients} emptyLabel="Todos" specialOption={{ value: -1, label: 'Sin cliente' }} /><FilterSelect filterKey="payment" label="Estado pago" value={selectedPaymentStatus} onChange={v => { setSelectedPaymentStatus(v); setPage(1) }} options={Object.entries(paymentStatusLabel).map(([value, label]) => ({ value, label }))} emptyLabel="Todos" /></>}
+          secondary={<><SearchSelect label="Usuario" filterKey="user" value={selectedUser} onChange={(v, option) => { setSelectedUser(v); setSelectedUserLabel(option?.name ?? ''); setPage(1) }} fetchOptions={fetchUsers} emptyLabel="Todos" /><FilterSelect filterKey="method" label="Método pago" value={selectedPaymentMethod} onChange={v => { setSelectedPaymentMethod(v); setPage(1) }} options={Object.entries(paymentMethodLabel).map(([value, label]) => ({ value, label }))} emptyLabel="Todos" /><FilterSelect filterKey="delivery" label="Entrega" value={selectedDeliveryStatus} onChange={v => { setSelectedDeliveryStatus(v); setPage(1) }} options={Object.entries(deliveryStatusLabel).map(([value, label]) => ({ value, label }))} emptyLabel="Todos" /><DateFilterInput filterKey="start" value={startDate} onChange={v => { setStartDate(v); setPage(1) }} label="Fecha inicio" /><DateFilterInput filterKey="end" value={endDate} onChange={v => { setEndDate(v); setPage(1) }} label="Fecha fin" /></>}
+          activeFilters={activeFilters}
           onClear={clearFilters}
         />
 
@@ -150,9 +153,13 @@ export default function Sales() {
             loading={isLoading}
             empty={sales.length === 0}
             error={isError && sales.length === 0}
+            errorText="No se pudieron cargar las ventas."
             onRetry={refetch}
             loadingText="Cargando ventas..."
             emptyText="No se encontraron ventas."
+            emptyAction={hasActiveFilters ? (
+              <button className="btn-ghost" onClick={clearFilters}>Quitar filtros</button>
+            ) : undefined}
             minWidth="940px"
             skeletonRows={5}
             skeletonColumns={8}
@@ -209,15 +216,17 @@ export default function Sales() {
                         className="action-btn"
                         onClick={() => navigate(`/sales/${s.id}`)}
                         title="Ver venta"
+                        aria-label={`Abrir venta #${s.id}`}
                       >
-                        <Eye size={14} />
+                        <Eye size={14} aria-hidden="true" />
                       </button>
                       <button
                         className="action-btn action-btn--destructive"
                         onClick={() => requestSaleDelete({ id: s.id, label: `Venta #${s.id}${s.client ? ` — ${s.client.name}` : ''}` })}
                         title="Eliminar venta"
+                        aria-label={`Eliminar venta #${s.id}`}
                       >
-                        <Trash2 size={14} />
+                        <Trash2 size={14} aria-hidden="true" />
                       </button>
                     </div>
                   </td>

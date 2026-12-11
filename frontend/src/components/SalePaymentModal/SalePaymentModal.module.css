@@ -18,6 +18,8 @@
 .modal {
   width: 100%;
   max-width: 440px;
+  max-height: calc(100vh - 32px);
+  overflow-y: auto;
   padding: var(--card-pad);
   border: 1px solid var(--glass-panel-border);
   border-radius: var(--radius-modal);

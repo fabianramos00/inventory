@@ -463,6 +463,11 @@ change the payload, the validation or the derived `payment_status` badge.
   shows `Una venta con saldo pendiente requiere un cliente.` next to the client
   field and focuses that control. Editing a sale with debt cannot clear the
   client. A fully paid anonymous sale remains valid.
+- In `/sales/:id`, when the sale loads but the items request fails, the
+  products card keeps the sale detail and shows
+  `No se pudieron cargar los productos.` with `Reintentar` inside a
+  `role="alert"` frame. `Sin productos registrados` is only for a successful
+  empty response, and retry refetches only `['saleItems', id]`.
 
 ### Dashboard
 

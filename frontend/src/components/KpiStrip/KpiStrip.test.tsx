@@ -63,6 +63,16 @@ describe('KpiStrip', () => {
     expect(value.getAttribute('aria-label')).toBeNull()
   })
 
+  it('announces loading and hides the placeholder values', () => {
+    const { container } = render(<KpiStrip cards={DASHBOARD_CARDS} loading />)
+
+    expect(stripOf(container).getAttribute('aria-busy')).toBe('true')
+    const values = Array.from(container.querySelectorAll('[data-overflow]'))
+    expect(values.map(value => value.textContent)).toEqual(['', '', '', ''])
+    expect(values.every(value => value.getAttribute('aria-hidden') === 'true')).toBe(true)
+    expect(values.every(value => value.getAttribute('title') === null)).toBe(true)
+  })
+
   it('marks the debt tone only on the card that asks for it', () => {
     const { container } = render(<KpiStrip cards={[
       { label: 'Total vendido', value: '$ 100,00', kind: 'money' },

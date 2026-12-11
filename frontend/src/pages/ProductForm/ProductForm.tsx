@@ -20,6 +20,7 @@ import { getAPIErrorMessage } from '@/lib/apiError'
 import { formatCurrency } from '@/lib/utils'
 import styles from '../formPage.module.css'
 import pageStyles from './ProductForm.module.css'
+import FormPageSkeleton from '../FormPageSkeleton'
 
 type EntityType = 'material' | 'category' | 'brand' | 'measurementUnit'
 
@@ -275,28 +276,18 @@ export default function ProductForm() {
 
   if (productLoading) {
     return (
-      <div className={styles.pageContainer}>
-        <div className={pageStyles.productSkeleton} role="status" aria-label="Cargando producto" aria-busy="true">
-          <div className={pageStyles.skeletonHeader}>
-            <span className={pageStyles.skeletonBack} />
-            <div className={pageStyles.skeletonHeading}>
-              <span className={pageStyles.skeletonBreadcrumb} />
-              <span className={pageStyles.skeletonTitle} />
-            </div>
-            <span className={pageStyles.skeletonAction} />
-          </div>
-          <div className={styles.sectionsGrid}>
-            <section className={styles.card}>
-              <span className={pageStyles.skeletonCardTitle} />
-              {[1, 2, 3, 4, 5, 6].map(item => <span key={item} className={pageStyles.skeletonField} />)}
-            </section>
-            <div className={styles.rightColumn}>
-              <section className={styles.card}><span className={pageStyles.skeletonCardTitle} />{[1, 2].map(item => <span key={item} className={pageStyles.skeletonField} />)}</section>
-              <section className={styles.card}><span className={pageStyles.skeletonCardTitle} />{[1, 2, 3].map(item => <span key={item} className={pageStyles.skeletonField} />)}</section>
-            </div>
+      <FormPageSkeleton label="Cargando producto" busy className={pageStyles.skeletonSizes}>
+        <div className={styles.sectionsGrid}>
+          <section className={styles.card}>
+            <span className={styles.skeletonCardTitle} />
+            {[1, 2, 3, 4, 5, 6].map(item => <span key={item} className={styles.skeletonField} />)}
+          </section>
+          <div className={styles.rightColumn}>
+            <section className={styles.card}><span className={styles.skeletonCardTitle} />{[1, 2].map(item => <span key={item} className={styles.skeletonField} />)}</section>
+            <section className={styles.card}><span className={styles.skeletonCardTitle} />{[1, 2, 3].map(item => <span key={item} className={styles.skeletonField} />)}</section>
           </div>
         </div>
-      </div>
+      </FormPageSkeleton>
     )
   }
 

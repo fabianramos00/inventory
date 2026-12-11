@@ -579,6 +579,48 @@ describe('SaleForm payments', () => {
   })
 })
 
+describe('SaleForm items load error', () => {
+  function renderWithItems(overrides: Record<string, unknown>) {
+    mocks.useSale.mockReturnValue({
+      sale: sale({ client: { id: 12, name: 'Ana Pérez' } }),
+      saleItems: [],
+      payments: [],
+      paymentsHasNext: false,
+      paymentsLoading: false,
+      paymentsFetching: false,
+      paymentsError: null,
+      loadMorePayments: vi.fn(),
+      retryPayments: vi.fn(),
+      isLoading: false,
+      error: null,
+      ...overrides,
+    })
+    renderSale()
+  }
+
+  it('keeps the sale detail and retries only the failed items request', () => {
+    const retryItems = vi.fn()
+    const retrySale = vi.fn()
+    renderWithItems({ itemsError: new Error('failed'), retryItems, retrySale })
+
+    expect(screen.getByRole('alert').textContent).toContain('No se pudieron cargar los productos.')
+    expect(screen.queryByText('Sin productos registrados')).toBeNull()
+    expect(screen.getByRole('heading', { name: 'Ana Pérez' })).toBeTruthy()
+    expect(screen.getByText('Historial de pagos')).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }))
+    expect(retryItems).toHaveBeenCalledTimes(1)
+    expect(retrySale).not.toHaveBeenCalled()
+  })
+
+  it('still shows the empty state when the items request succeeds empty', () => {
+    renderWithItems({})
+
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.getByText('Sin productos registrados')).toBeTruthy()
+  })
+})
+
 describe('SaleForm create payload', () => {
   it('submits the create payload without payment_status or unknown fields', async () => {
     mocks.useSale.mockReturnValue({ sale: null, saleItems: [], isLoading: false, error: null })

@@ -75,6 +75,15 @@
   font-size: clamp(22px, calc(0.55rem + 1.75vw), 30px);
 }
 
+/* Static placeholder that keeps the card's shape while stats load. */
+.kpiValueLoading {
+  width: 70%;
+  max-width: 180px;
+  height: 1.1em;
+  background: var(--skeleton-bg);
+  border-radius: var(--radius-chip);
+}
+
 @media (max-width: 1023px) {
   .kpiStrip {
     grid-template-columns: repeat(2, minmax(0, 1fr));

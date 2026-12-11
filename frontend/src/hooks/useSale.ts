@@ -57,7 +57,10 @@ export function useSale(id: string | undefined) {
     paymentsError: paymentsQuery.error,
     loadMorePayments: paymentsQuery.fetchNextPage,
     retryPayments: paymentsQuery.refetch,
+    retrySale: saleQuery.refetch,
+    retryItems: itemsQuery.refetch,
     isLoading: saleQuery.isLoading || itemsQuery.isLoading,
     error: saleQuery.error ?? itemsQuery.error,
+    itemsError: itemsQuery.error,
   }
 }
