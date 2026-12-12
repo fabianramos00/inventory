@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Plus, Phone, Mail, Edit, Trash2, Wallet } from 'lucide-react'
 import styles from './Clients.module.css'
+import listStyles from '@/pages/listPage.module.css'
 import PageHeader from '@/components/PageHeader/PageHeader'
 import CommandBar from '@/components/CommandBar/CommandBar'
 import { clientsApi } from '@/lib/api/clients'
@@ -31,6 +32,7 @@ export default function Clients() {
   const [payingClient, setPayingClient] = useState<Client | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const payTriggerRef = useRef<HTMLButtonElement | null>(null)
+  const newClientRef = useRef<HTMLButtonElement | null>(null)
   const successRef = useRef<HTMLDivElement>(null)
 
   const paymentMutation = useMutation({
@@ -122,6 +124,18 @@ export default function Clients() {
     })
   }
 
+  function closeNotice() {
+    const active = document.activeElement
+    const focusWasInNotice = active === document.body || !!successRef.current?.contains(active)
+    setNotice(null)
+    // The notice unmounts on dismiss; keep focus out of <body>.
+    if (!focusWasInNotice) return
+    requestAnimationFrame(() => {
+      const target = payTriggerRef.current?.isConnected ? payTriggerRef.current : newClientRef.current
+      target?.focus()
+    })
+  }
+
   async function submitCreateClient(values: Record<string, string>) {
     const response = await clientsApi.createClient(buildClientCreatePayload(values))
     return response.data
@@ -146,12 +160,12 @@ export default function Clients() {
     : null
 
   return (
-    <div className={styles.container}>
+    <div className={listStyles.container}>
       <PageHeader
         activeLabel="Gestión"
         title="Clientes"
         action={
-          <button className="btn-new" onClick={() => setIsCreateModalOpen(true)}>
+          <button ref={newClientRef} className="btn-new" onClick={() => setIsCreateModalOpen(true)}>
             <Plus size={16} strokeWidth={2.5} />
             <span>Nuevo Cliente</span>
           </button>
@@ -165,7 +179,7 @@ export default function Clients() {
       />
 
       {notice && (
-        <InlineNotice ref={successRef} tone="success" onClose={() => setNotice(null)}>
+        <InlineNotice ref={successRef} tone="success" onClose={closeNotice}>
           {notice}
         </InlineNotice>
       )}
@@ -190,7 +204,7 @@ export default function Clients() {
                       >
                         {c.name}
                       </a>
-                      {c.identity_card && <div className={styles.clientIdCard}>CC {c.identity_card}</div>}
+                      <div className={styles.clientIdCard}>CC {c.identity_card || '—'}</div>
                     </div>
                   </div>
                   <div className={styles.cardActions}>
@@ -206,11 +220,21 @@ export default function Clients() {
                         <span>Pagar</span>
                       </button>
                     )}
-                    <button className="action-btn" onClick={() => openEditModal(c)} title="Editar">
-                      <Edit size={14} />
+                    <button
+                      className="action-btn"
+                      onClick={() => openEditModal(c)}
+                      title="Editar"
+                      aria-label={`Editar cliente ${c.name}`}
+                    >
+                      <Edit size={14} aria-hidden="true" />
                     </button>
-                    <button className="action-btn action-btn--destructive" onClick={() => requestClientDelete({ id: c.id, name: c.name })} title="Eliminar">
-                      <Trash2 size={14} />
+                    <button
+                      className="action-btn action-btn--destructive"
+                      onClick={() => requestClientDelete({ id: c.id, name: c.name })}
+                      title="Eliminar"
+                      aria-label={`Eliminar cliente ${c.name}`}
+                    >
+                      <Trash2 size={14} aria-hidden="true" />
                     </button>
                   </div>
                 </div>
@@ -224,14 +248,16 @@ export default function Clients() {
                   </div>
                   {c.email && (
                     <div className={styles.detailItem}>
-                      <Mail size={14} className={styles.detailIcon} />
-                      <span>{c.email}</span>
+                      <Mail size={14} className={styles.detailIcon} aria-hidden="true" />
+                      <span className={styles.srOnly}>Correo:</span>
+                      <span className={styles.detailValue}>{c.email}</span>
                     </div>
                   )}
                   {c.phone && (
                     <div className={styles.detailItem}>
-                      <Phone size={14} className={styles.detailIcon} />
-                      <span>{c.phone}</span>
+                      <Phone size={14} className={styles.detailIcon} aria-hidden="true" />
+                      <span className={styles.srOnly}>Teléfono:</span>
+                      <span className={styles.detailValue}>{c.phone}</span>
                     </div>
                   )}
                   <div className={styles.detailItem}>
@@ -244,7 +270,18 @@ export default function Clients() {
           </div>
 
           {clients.length === 0 && !isLoading && (
-            <div className={styles.emptyState}>No se encontraron clientes.</div>
+            <div className={styles.emptyState}>
+              <p className={styles.emptyMessage}>No se encontraron clientes.</p>
+              {search ? (
+                <button className="btn-ghost" type="button" onClick={() => setSearch('')}>
+                  Quitar filtros
+                </button>
+              ) : (
+                <button className="btn-ghost" type="button" onClick={() => setIsCreateModalOpen(true)}>
+                  Nuevo Cliente
+                </button>
+              )}
+            </div>
           )}
 
           <Pagination

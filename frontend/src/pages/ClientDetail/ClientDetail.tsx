@@ -242,7 +242,7 @@ export default function ClientDetail() {
               {backControl}
               <h1 className={styles.title}>{client.name}</h1>
               <div className={styles.metaList}>
-                <span className={styles.metaItem}>{client.identity_card ? `CC ${client.identity_card}` : '—'}</span>
+                <span className={styles.metaItem}>CC {client.identity_card || '—'}</span>
                 <span className={styles.metaItem}><Phone size={13} />{client.phone ?? '—'}</span>
                 <span className={styles.metaItem}><Mail size={13} />{client.email ?? '—'}</span>
                 <span className={styles.metaItem}>Creado {formatDate(client.created_at)}</span>
