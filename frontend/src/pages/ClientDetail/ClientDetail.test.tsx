@@ -34,7 +34,7 @@ vi.mock('@/lib/api/clients', () => ({
   clientsApi: { updateClient: mocks.updateClient },
 }))
 
-function client(debt = 150.5) {
+function client(debt = 150.5, overrides: Record<string, unknown> = {}) {
   return {
     id: 12,
     name: 'Ana Pérez',
@@ -44,6 +44,7 @@ function client(debt = 150.5) {
     debt_amount: debt,
     created_at: '2026-01-01T00:00:00Z',
     updated_at: null,
+    ...overrides,
   }
 }
 
@@ -178,6 +179,13 @@ function lastSalesParam() {
 function lastPaymentsPage() {
   const calls = mocks.useClientPayments.mock.calls
   return calls[calls.length - 1][1] as number
+}
+
+function payWithCash() {
+  fireEvent.click(screen.getByRole('button', { name: /Pagar deuda/ }))
+  fireEvent.click(screen.getByRole('button', { name: 'Método de pago' }))
+  fireEvent.click(screen.getByRole('option', { name: 'Efectivo' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Registrar pago' }))
 }
 
 describe('ClientDetail', () => {
@@ -587,5 +595,77 @@ describe('ClientDetail', () => {
     renderDetail()
 
     expect(screen.getByRole('heading', { name: 'Cliente no encontrado' })).toBeTruthy()
+  })
+
+  it('shows CC with the identity card and a dash when it is absent or empty', () => {
+    const first = renderDetail()
+    expect(screen.getByText('CC 1020304050')).toBeTruthy()
+    first.unmount()
+
+    setup(client(150.5, { identity_card: null }))
+    const second = renderDetail()
+    expect(screen.getByText('CC —')).toBeTruthy()
+    second.unmount()
+
+    setup(client(150.5, { identity_card: '' }))
+    renderDetail()
+    expect(screen.getByText('CC —')).toBeTruthy()
+  })
+
+  it('removes Pagar deuda from the accessibility tree at zero balance while reserving the slot', () => {
+    setup(client(0))
+    renderDetail()
+
+    expect(screen.queryByRole('button', { name: /Pagar deuda/ })).toBeNull()
+    const rail = screen.getByText('Saldo pendiente').parentElement as HTMLElement
+    expect(within(rail).getByRole('button', { name: 'Editar cliente' })).toBeTruthy()
+    // jsdom does not apply CSS modules; the primary-styled aria-hidden slot is
+    // the observable proxy for the reserved width.
+    const placeholder = rail.querySelector('.btn-primary[aria-hidden="true"]')
+    expect(placeholder).not.toBeNull()
+    expect(placeholder?.textContent).toContain('Pagar deuda')
+  })
+
+  it('returns focus to Pagar deuda while the debt remains', async () => {
+    const mutateAsync = vi.fn().mockResolvedValue({
+      data: { client_id: 12, amount: 50, remaining_debt: 100.5, allocations: [] },
+    })
+    mocks.useClient.mockReturnValue({
+      client: client(),
+      isLoading: false,
+      isFetching: false,
+      error: null,
+      refetch: vi.fn(),
+      invalidate: vi.fn(),
+      paymentMutation: { mutateAsync },
+    })
+    renderDetail()
+
+    payWithCash()
+
+    await waitFor(() => expect(mutateAsync).toHaveBeenCalled())
+    await waitFor(() => expect(document.activeElement).toBe(
+      screen.getByRole('button', { name: /Pagar deuda/ }),
+    ))
+  })
+
+  it('focuses the notice when the debt is settled', async () => {
+    const mutateAsync = vi.fn().mockResolvedValue({
+      data: { client_id: 12, amount: 150.5, remaining_debt: 0, allocations: [] },
+    })
+    mocks.useClient.mockReturnValue({
+      client: client(),
+      isLoading: false,
+      isFetching: false,
+      error: null,
+      refetch: vi.fn(),
+      invalidate: vi.fn(),
+      paymentMutation: { mutateAsync },
+    })
+    renderDetail()
+
+    payWithCash()
+
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('status')))
   })
 })

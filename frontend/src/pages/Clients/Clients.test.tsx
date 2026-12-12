@@ -158,6 +158,133 @@ describe('Clients', () => {
     await screen.findByText('Cliente con deuda')
     expect(screen.getByText(formatCurrency(150.5)).className).toContain('debtAmount')
     expect(screen.getByText('Sin deuda').className).toContain('debtSettled')
+    expect(screen.getByText('Sin deuda').className).not.toContain('debtAmount')
+  })
+
+  it('shows CC with the identity card and a dash when it is absent or empty', async () => {
+    mocks.getClients.mockResolvedValue(pageOf([
+      client({ id: 1, name: 'Con cédula', identity_card: '1020304050' }),
+      client({ id: 2, name: 'Sin cédula', identity_card: null }),
+      client({ id: 3, name: 'Cédula vacía', identity_card: '' }),
+    ]))
+    renderClients()
+
+    await screen.findByText('Con cédula')
+    expect(screen.getByText('CC 1020304050')).toBeTruthy()
+    expect(screen.getAllByText('CC —')).toHaveLength(2)
+  })
+
+  it('names the edit and delete actions after the client', async () => {
+    renderClients()
+    await screen.findByText('Cliente 1')
+
+    expect(screen.getByRole('button', { name: 'Editar cliente Cliente 1' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Eliminar cliente Cliente 1' })).toBeTruthy()
+  })
+
+  it('opens the create modal from the empty state', async () => {
+    mocks.getClients.mockResolvedValue(pageOf([]))
+    renderClients()
+
+    await screen.findByText('No se encontraron clientes.')
+    const emptyState = screen.getByText('No se encontraron clientes.').parentElement as HTMLElement
+    fireEvent.click(within(emptyState).getByRole('button', { name: 'Nuevo Cliente' }))
+
+    expect(await screen.findByRole('dialog', { name: 'Crear Nuevo Cliente' })).toBeTruthy()
+  })
+
+  it('offers Quitar filtros while searching and clears the search', async () => {
+    mocks.getClients.mockResolvedValue(pageOf([]))
+    renderClients()
+    await screen.findByText('No se encontraron clientes.')
+    expect(screen.getAllByRole('button', { name: 'Nuevo Cliente' })).toHaveLength(2)
+
+    const search = screen.getByPlaceholderText('Buscar cliente por nombre, cédula o contacto...')
+    fireEvent.change(search, { target: { value: 'ana' } })
+
+    const emptyState = screen.getByText('No se encontraron clientes.').parentElement as HTMLElement
+    fireEvent.click(within(emptyState).getByRole('button', { name: 'Quitar filtros' }))
+
+    expect((search as HTMLInputElement).value).toBe('')
+    expect(screen.getAllByRole('button', { name: 'Nuevo Cliente' })).toHaveLength(2)
+    expect(screen.queryByRole('button', { name: 'Quitar filtros' })).toBeNull()
+  })
+
+  it('restores focus to Nuevo Cliente after dismissing a create success notice', async () => {
+    mocks.createClient.mockResolvedValue({ data: client({ id: 9, name: 'Ana' }) })
+    renderClients()
+    await screen.findByText('Cliente 1')
+
+    fireEvent.click(screen.getByRole('button', { name: /Nuevo Cliente/ }))
+    fireEvent.change(screen.getByLabelText('Nombre del Cliente'), { target: { value: 'Ana' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar' }))
+    await screen.findByText('Cliente creado exitosamente.')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cerrar notificación' }))
+
+    await waitFor(() => expect(document.activeElement).toBe(
+      screen.getByRole('button', { name: /Nuevo Cliente/ }),
+    ))
+  })
+
+  it('restores focus to Nuevo Cliente after dismissing an edit success notice', async () => {
+    mocks.updateClient.mockResolvedValue({ data: client() })
+    renderClients()
+    await screen.findByText('Cliente 1')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Editar cliente Cliente 1' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar' }))
+    await screen.findByText('Cliente actualizado exitosamente.')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cerrar notificación' }))
+
+    await waitFor(() => expect(document.activeElement).toBe(
+      screen.getByRole('button', { name: /Nuevo Cliente/ }),
+    ))
+  })
+
+  it('focuses the notice when the debt is settled and restores a valid action on dismiss', async () => {
+    mocks.getClients.mockResolvedValue(pageOf([
+      client({ id: 4, name: 'Cliente con deuda', debt_amount: 150 }),
+    ]))
+    mocks.addClientPayment.mockResolvedValue({
+      data: paymentResult({ client_id: 4, amount: 150, remaining_debt: 0 }),
+    })
+    renderClients()
+    await screen.findByText('Cliente con deuda')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Pagar deuda de Cliente con deuda' }))
+    payWithCash()
+
+    const notice = await screen.findByText(`Pago registrado. Saldo pendiente: ${formatCurrency(0)}.`)
+    await waitFor(() => expect(document.activeElement).toBe(notice.closest('[role="status"]')))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cerrar notificación' }))
+
+    await waitFor(() => {
+      const target = screen.queryByRole('button', { name: 'Pagar deuda de Cliente con deuda' })
+        ?? screen.getByRole('button', { name: /Nuevo Cliente/ })
+      expect(document.activeElement).toBe(target)
+    })
+  })
+
+  it('returns focus to the Pagar trigger while debt remains', async () => {
+    mocks.getClients.mockResolvedValue(pageOf([
+      client({ id: 3, name: 'Cliente con deuda', debt_amount: 150 }),
+    ]))
+    mocks.addClientPayment.mockResolvedValue({
+      data: paymentResult({ client_id: 3, amount: 75, remaining_debt: 75 }),
+    })
+    renderClients()
+    await screen.findByText('Cliente con deuda')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Pagar deuda de Cliente con deuda' }))
+    payWithCash('75')
+    await screen.findByText(`Pago registrado. Saldo pendiente: ${formatCurrency(75)}.`)
+
+    await waitFor(() => expect(document.activeElement).toBe(
+      screen.getByRole('button', { name: 'Pagar deuda de Cliente con deuda' }),
+    ))
   })
 
   it('shows a retryable error instead of the empty state when the query fails', async () => {
