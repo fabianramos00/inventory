@@ -32,7 +32,7 @@
   grid-template-columns: minmax(0, 1fr);
   gap: 18px;
   padding: var(--card-pad);
-  background: var(--glass-sheen), var(--glass-panel-bg);
+  background: var(--glass-panel-bg);
   border: 1px solid var(--glass-panel-border);
   border-radius: var(--radius-card);
   box-shadow: var(--glass-panel-shadow), var(--glass-panel-highlight);

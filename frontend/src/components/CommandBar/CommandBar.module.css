@@ -1,10 +1,11 @@
 .commandBar {
   position: relative;
   z-index: 10;
-  background: var(--glass-sheen), var(--glass-panel-bg);
+  background: var(--glass-panel-bg);
   border: 1px solid var(--glass-panel-border);
   border-radius: var(--radius-card);
   padding: 12px;
+  box-shadow: var(--glass-panel-highlight), var(--glass-panel-shadow);
   -webkit-backdrop-filter: var(--glass-panel-filter-sm);
   backdrop-filter: var(--glass-panel-filter-sm);
   overflow: visible;

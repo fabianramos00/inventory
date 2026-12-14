@@ -250,8 +250,8 @@
   border: 1px solid var(--glass-panel-border);
   border-radius: var(--radius-card);
   box-shadow: var(--glass-panel-highlight), var(--glass-panel-shadow);
-  -webkit-backdrop-filter: blur(16px) saturate(150%);
-  backdrop-filter: blur(16px) saturate(150%);
+  -webkit-backdrop-filter: var(--glass-panel-filter);
+  backdrop-filter: var(--glass-panel-filter);
 }
 
 /* After .card so the 32px padding overrides the shared card padding. */
@@ -1228,8 +1228,8 @@
   border-radius: var(--radius-card);
   background: var(--glass-panel-bg-strong);
   box-shadow: var(--glass-panel-highlight), var(--glass-panel-shadow);
-  -webkit-backdrop-filter: blur(16px) saturate(150%);
-  backdrop-filter: blur(16px) saturate(150%);
+  -webkit-backdrop-filter: var(--glass-panel-filter);
+  backdrop-filter: var(--glass-panel-filter);
 }
 
 .dangerZoneText {

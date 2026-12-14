@@ -25,7 +25,7 @@
   background: var(--glass-panel-bg);
   border: 1px solid var(--glass-panel-border);
   border-radius: var(--radius-card);
-  box-shadow: var(--glass-panel-highlight);
+  box-shadow: var(--glass-panel-highlight), var(--glass-panel-shadow);
   -webkit-backdrop-filter: var(--glass-panel-filter-sm);
   backdrop-filter: var(--glass-panel-filter-sm);
 }
@@ -127,9 +127,9 @@
   padding: 48px 16px;
   text-align: center;
   background: var(--glass-panel-bg);
-  border: 1px solid var(--glass-panel-border-soft);
+  border: 1px solid var(--glass-panel-border);
   border-radius: var(--radius-card);
-  box-shadow: var(--glass-panel-highlight);
+  box-shadow: var(--glass-panel-highlight), var(--glass-panel-shadow);
   -webkit-backdrop-filter: var(--glass-panel-filter-sm);
   backdrop-filter: var(--glass-panel-filter-sm);
 }
