@@ -60,7 +60,7 @@ export default function DataTable({
   if (loading) {
     if (skeletonRows && skeletonRows > 0) {
       const skeleton = (
-        <div className={styles.skeletonContainer}>
+        <div className={styles.skeletonContainer} role="status" aria-busy="true" aria-label={loadingText}>
           <table className={tableClass} style={tableStyle}>
             <thead>
               <tr>
