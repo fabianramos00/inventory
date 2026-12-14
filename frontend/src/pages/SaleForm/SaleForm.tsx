@@ -1145,7 +1145,7 @@ export default function SaleForm() {
               {isCreateMode ? (
                 <>
                   <div className={styles.fieldRowEditing}>
-                    <dt className={styles.fieldLabel}>Monto pagado</dt>
+                    <dt className={styles.fieldLabel} id="create-amount-paid-label">Monto pagado</dt>
                     <dd className={styles.fieldValueFull}>
                       <NumericInput
                         id="create-amount-paid"
@@ -1153,6 +1153,7 @@ export default function SaleForm() {
                         variant="money"
                         className={fieldClass(amountPaidError)}
                         placeholder="0.00"
+                        aria-labelledby="create-amount-paid-label"
                         aria-invalid={amountPaidError ? true : undefined}
                         aria-describedby={amountPaidError ? 'create-amount-paid-error' : undefined}
                         value={amountPaid}
