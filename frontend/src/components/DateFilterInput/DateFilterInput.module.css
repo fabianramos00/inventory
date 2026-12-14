@@ -138,7 +138,7 @@
   background: var(--glass-popover-bg);
   border: 1px solid var(--glass-popover-border);
   border-radius: var(--radius-control);
-  box-shadow: var(--glass-popover-shadow);
+  box-shadow: var(--glass-overlay-shadow);
   animation: calendarIn var(--motion-base) var(--ease-out);
 }
 
