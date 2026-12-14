@@ -45,23 +45,55 @@ migrated. Do not add a second token for a value that already exists.
 
 ## Surfaces
 
-| Surface | Border | Radius | Shadow |
-|---|---|---|---|
-| Card/panel | 1px glass border | 12px | rim + soft glass shadow |
-| Control | 1px `--control-border` | 8px | none |
-| Badge/chip | none | 4px | none |
-| Dropdown/popover | 1px glass border | 8px | `--shadow-float` |
-| Modal | 1px glass border + white rim | 16px | `--shadow-modal` |
-| Item card | 1px `--border` | 8px | none |
-| Receipt | 1px dark border | 12px | glass rim |
-| Sidebar rail | 1px chrome border | 20px | soft shadow |
+| Surface | Exposure | Border | Radius | Shadow |
+|---|---|---|---|---|
+| Card/panel, filter bar | Lit | 1px steel hairline | 12px | rim + soft glass shadow |
+| Table card | Lit dense | 1px steel hairline | 12px | rim + soft glass shadow |
+| KPI strip | Lit, one smoked lead cell | 1px steel hairline | 12px | rim + soft glass shadow |
+| Control | Solid light | 1px `--control-border` | 8px | none |
+| Badge/chip | Solid light | none | 4px | none |
+| Dropdown/popover, calendar | Overlay | 1px steel hairline | 8px | `--shadow-float` |
+| Modal | Overlay | 1px steel hairline + top light | 16px | `--shadow-modal` |
+| Item card | Solid light, never glass-on-glass | 1px `--border` | 8px | none |
+| Receipt / total band | Smoked | 1px smoked hairline | 12px | glass rim |
+| Sidebar rail / mobile top bar | Smoked chrome | 1px smoked hairline | 20 / 0 | soft shadow |
+| Mobile navigation sheet | Lit overlay | 1px right steel hairline | 0 | `--shadow-float` |
 
-Glass panels share one soft shadow. Dropdowns and modals are the only
-floating surfaces.
+Glass panels share one soft shadow; only overlays float.
 
 Text directly on the shell uses `--dark-ink-1`/`--dark-ink-2`. `--ink-*` is
 valid only on a light glass panel, a control, or a table header. No section
 heading, control, or message sits on the shell in `--ink-*`.
+
+### Glass material
+
+The rail and the content cards are one material at three exposures:
+**smoked** for chrome and inlays, **lit** for content, **overlay** for
+floating surfaces. Values live in the `--glass-*` tokens
+(`--glass-panel-*`, `--glass-chrome-*`, `--glass-overlay-*`,
+`--glass-dark-*`, `--glass-popover-*`, `--glass-sheen`); do not add a
+parallel set.
+
+- One edge and one top light: the same steel hairline on every exposure
+  (`--glass-panel-border`, `--glass-chrome-border`) plus a 1px top-only
+  highlight (`--glass-panel-highlight`, `--glass-rim`), never a full inner
+  outline.
+- One sheen direction, one sheen per surface (`--glass-sheen`).
+- Exposure is a legibility budget, not a style choice: lit content stays in
+  the 90–97% opacity band at 125% saturation, never 150%, so the glows do not
+  stain the cards; smoked chrome and overlays reuse the material darker
+  (`--glass-chrome-*`, `--glass-dark-*`, `--glass-overlay-*`,
+  `--glass-popover-*`).
+
+Radius ladder: `4 / 8 / 12 / 16 / 20` — 4 chips, 8 controls and item cards,
+12 cards and tables, 16 modals, 20 the rail. No other values.
+
+Fallbacks make each fill opaque and drop blur and sheen while edge, top
+light, radius, and ink stay; the table header and pinned column remain
+opaque, and the pinned column never samples what scrolls under it.
+
+Contrast stays AA: `--ink-*` on lit glass, `--dark-ink-*` on smoked. The
+tertiary ink is below AA and stays decorative only.
 
 ## Accent
 
