@@ -416,13 +416,14 @@ export default function ProductForm() {
           <dl className={styles.fieldList}>
 
             <div className={isFormActive ? styles.fieldRowEditing : styles.specField}>
-              <dt className={isFormActive ? styles.fieldLabel : styles.specLabel}>Nombre</dt>
+              <dt id="product-name-label" className={isFormActive ? styles.fieldLabel : styles.specLabel}>Nombre</dt>
               {isFormActive ? (
                 <dd className={styles.fieldValueFull}>
                   <input
                     type="text"
                     className={styles.inputField}
                     placeholder="Nombre del producto"
+                    aria-labelledby="product-name-label"
                     {...register('name')}
                   />
                   {errors.name && <p className={styles.errorMessage}>{errors.name.message}</p>}
@@ -435,12 +436,13 @@ export default function ProductForm() {
             {/* SKU — only shown in view/edit mode */}
             {!isCreateMode && (
               <div className={isEditing ? styles.fieldRowEditing : styles.specField}>
-                <dt className={isFormActive ? styles.fieldLabel : styles.specLabel}>SKU</dt>
+                <dt id="product-sku-label" className={isFormActive ? styles.fieldLabel : styles.specLabel}>SKU</dt>
                 {isEditing ? (
                   <dd className={styles.fieldValueFull}>
                     <input
                       type="text"
                       className={`${styles.inputField} ${styles.mono}`}
+                      aria-labelledby="product-sku-label"
                       {...register('sku')}
                     />
                     {errors.sku && <p className={styles.errorMessage}>{errors.sku.message}</p>}
@@ -536,13 +538,14 @@ export default function ProductForm() {
             </div>
 
             <div className={isFormActive ? styles.fieldRowEditing : styles.specField}>
-              <dt className={isFormActive ? styles.fieldLabel : styles.specLabel}>Tamaño</dt>
+              <dt id="product-size-label" className={isFormActive ? styles.fieldLabel : styles.specLabel}>Tamaño</dt>
               {isFormActive ? (
                 <dd className={styles.fieldValueFull}>
                   <input
                     type="text"
                     className={`${styles.inputField} ${styles.mono}`}
                     placeholder="ej: 10, 5.5, 12 x 5"
+                    aria-labelledby="product-size-label"
                     {...register('size_value')}
                   />
                   {errors.size_value && <p className={styles.errorMessage}>{errors.size_value.message}</p>}
@@ -593,13 +596,14 @@ export default function ProductForm() {
             <h2 className={styles.cardTitle}>Valores económicos</h2>
             <dl className={styles.fieldList}>
               <div className={isFormActive ? styles.fieldRowEditing : styles.specField}>
-                <dt className={isFormActive ? styles.fieldLabel : styles.specLabel}>Precio de venta</dt>
+                <dt id="product-price-label" className={isFormActive ? styles.fieldLabel : styles.specLabel}>Precio de venta</dt>
                 {isFormActive ? (
                   <dd className={styles.fieldValueFull}>
                     <NumericInput
                       variant="money"
                       className={NUMERIC_FIELD_CLASS}
                       placeholder="0.00"
+                      aria-labelledby="product-price-label"
                       {...register('price', { valueAsNumber: true })}
                     />
                     {errors.price && <p className={styles.errorMessage}>{errors.price.message}</p>}
@@ -612,13 +616,14 @@ export default function ProductForm() {
               </div>
 
               <div className={isFormActive ? styles.fieldRowEditing : styles.specField}>
-                <dt className={isFormActive ? styles.fieldLabel : styles.specLabel}>Costo</dt>
+                <dt id="product-cost-label" className={isFormActive ? styles.fieldLabel : styles.specLabel}>Costo</dt>
                 {isFormActive ? (
                   <dd className={styles.fieldValueFull}>
                     <NumericInput
                       variant="money"
                       className={NUMERIC_FIELD_CLASS}
                       placeholder="0.00"
+                      aria-labelledby="product-cost-label"
                       {...register('cost', { valueAsNumber: true })}
                     />
                     {errors.cost && <p className={styles.errorMessage}>{errors.cost.message}</p>}
@@ -636,7 +641,7 @@ export default function ProductForm() {
             <h2 className={styles.cardTitle}>Control de stock</h2>
             <dl className={styles.fieldList}>
               <div className={isFormActive ? styles.fieldRowEditing : styles.specField}>
-                <dt className={isFormActive ? styles.fieldLabel : styles.specLabel}>
+                <dt id="product-stock-label" className={isFormActive ? styles.fieldLabel : styles.specLabel}>
                   {isCreateMode ? 'Cantidad inicial' : 'Stock actual'}
                 </dt>
                 {isFormActive ? (
@@ -645,6 +650,7 @@ export default function ProductForm() {
                       variant="integer"
                       className={NUMERIC_FIELD_CLASS}
                       placeholder="0"
+                      aria-labelledby="product-stock-label"
                       {...register('stock_quantity', { valueAsNumber: true })}
                     />
                     {errors.stock_quantity && (
@@ -659,13 +665,14 @@ export default function ProductForm() {
               </div>
 
               <div className={isFormActive ? styles.fieldRowEditing : styles.specField}>
-                <dt className={isFormActive ? styles.fieldLabel : styles.specLabel}>Cantidad mínima</dt>
+                <dt id="product-min-stock-label" className={isFormActive ? styles.fieldLabel : styles.specLabel}>Cantidad mínima</dt>
                 {isFormActive ? (
                   <dd className={styles.fieldValueFull}>
                     <NumericInput
                       variant="integer"
                       className={NUMERIC_FIELD_CLASS}
                       placeholder="0"
+                      aria-labelledby="product-min-stock-label"
                       {...register('min_stock_quantity', { valueAsNumber: true })}
                     />
                     {errors.min_stock_quantity && (
