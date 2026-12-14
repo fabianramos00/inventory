@@ -60,3 +60,21 @@ test('creates, searches, edits, toggles, and deletes a user against the real API
 
   await expect(page.getByText('No se encontraron usuarios.', { exact: true })).toBeVisible()
 })
+
+test('el listado no desborda y el switch conserva un objetivo táctil de 44px en móvil', async ({ page }) => {
+  await page.goto('/#/users')
+  await expect(page.getByRole('heading', { name: 'Usuarios' })).toBeVisible()
+
+  const toggle = page.getByRole('switch').first()
+  await expect(toggle).toBeVisible()
+
+  const noOverflow = () => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)
+  await expect.poll(noOverflow).toBe(true)
+
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect.poll(async () => {
+    const box = await toggle.boundingBox()
+    return box ? Math.min(box.width, box.height) : 0
+  }).toBeGreaterThanOrEqual(44)
+  await expect.poll(noOverflow).toBe(true)
+})
