@@ -1,24 +1,9 @@
-.container {
-  display: flex;
-  flex-direction: column;
-  gap: var(--page-gap);
-}
-
-
-/* Table Section */
-.tableSection {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-
-
-/* Table Cells */
+/* Table cells */
 .userCell {
   display: flex;
   align-items: center;
   gap: 10px;
+  min-width: 0;
 }
 
 .avatar {
@@ -58,7 +43,19 @@
   font-size: 14px;
 }
 
-/* Estado Toggle */
+/* Estado */
+.stateCell {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.stateLabel {
+  font-size: 12px;
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+
 .stateToggle {
   display: inline-flex;
   align-items: center;
@@ -117,3 +114,9 @@
   color: var(--ink-3);
 }
 
+@media (max-width: 767px) {
+  .stateToggle {
+    width: 44px;
+    height: 44px;
+  }
+}

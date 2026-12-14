@@ -2,12 +2,13 @@ import { useState } from 'react'
 import { Plus, Loader, Trash2, Edit2 } from 'lucide-react'
 import { z } from 'zod'
 import DataTable from '@/components/DataTable/DataTable'
+import listStyles from '@/pages/listPage.module.css'
 import styles from './Users.module.css'
 import PageHeader from '@/components/PageHeader/PageHeader'
 import CommandBar from '@/components/CommandBar/CommandBar'
 import DataCard from '@/components/DataCard/DataCard'
 import { usersApi, type CreateUserInput, type UpdateUserInput } from '@/lib/api/users'
-import { getApiErrorCode } from '@/lib/apiError'
+import { getAPIErrorMessage, getApiErrorCode } from '@/lib/apiError'
 import { useDebouncedValue } from '@/hooks/useDebouncedValue'
 import CreateFormModal, { type FieldConfig } from '@/components/CreateFormModal/CreateFormModal'
 import ConfirmDeleteModal from '@/components/ConfirmDeleteModal/ConfirmDeleteModal'
@@ -57,6 +58,7 @@ export default function Users() {
   const [isEditModalOpen, setIsEditModalOpen] = useState(false)
   const [editingUser, setEditingUser] = useState<User | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
+  const [toggleError, setToggleError] = useState<{ user: User; message: string } | null>(null)
 
   const debouncedSearch = useDebouncedValue(search, 300, () => setPage(1))
 
@@ -120,9 +122,16 @@ export default function Users() {
   }
 
   function handleToggleActive(user: User) {
+    setToggleError(null)
     toggleActiveMutation.mutate(user, {
       onSuccess: () => {
         setNotice(user.is_active ? 'Usuario desactivado exitosamente.' : 'Usuario activado exitosamente.')
+      },
+      onError: err => {
+        setToggleError({
+          user,
+          message: getAPIErrorMessage(err, 'No se pudo cambiar el estado del usuario.'),
+        })
       },
     })
   }
@@ -139,18 +148,19 @@ export default function Users() {
   }
 
   return (
-    <div className={styles.container}>
+    <div className={listStyles.container}>
       <PageHeader
         activeLabel="Gestión"
         title="Usuarios"
         action={
           <button className="btn-new" onClick={() => setIsCreateModalOpen(true)}>
-            <Plus size={16} /> Nuevo Usuario
+            <Plus size={16} strokeWidth={2.5} aria-hidden="true" />
+            <span>Nuevo Usuario</span>
           </button>
         }
       />
 
-      <div className={styles.tableSection}>
+      <div className={listStyles.tableSection}>
         <CommandBar
           search={search}
           onSearchChange={setSearch}
@@ -163,14 +173,37 @@ export default function Users() {
           </InlineNotice>
         )}
 
+        {toggleError && (
+          <InlineNotice tone="error" onClose={() => setToggleError(null)}>
+            {toggleError.message}{' '}
+            <button
+              type="button"
+              className="btn-ghost"
+              onClick={() => handleToggleActive(toggleError.user)}
+            >
+              Reintentar
+            </button>
+          </InlineNotice>
+        )}
+
         <DataCard>
           <DataTable
             loading={isLoading}
             empty={users.length === 0}
             error={isError && users.length === 0}
+            errorText="No se pudieron cargar los usuarios."
             onRetry={refetch}
             loadingText="Cargando usuarios..."
             emptyText="No se encontraron usuarios."
+            emptyAction={search ? (
+              <button className="btn-ghost" type="button" onClick={() => setSearch('')}>
+                Quitar filtros
+              </button>
+            ) : (
+              <button className="btn-ghost" type="button" onClick={() => setIsCreateModalOpen(true)}>
+                Nuevo Usuario
+              </button>
+            )}
             minWidth="900px"
             currentPage={page}
             hasNext={hasNext}
@@ -190,56 +223,71 @@ export default function Users() {
               </tr>
             </thead>
             <tbody>
-              {users.map((user) => (
-                <tr key={user.id}>
-                  <td>
-                    <div className={styles.userCell}>
-                      <div className={styles.avatar} aria-hidden="true">
-                        {user.full_name.charAt(0).toUpperCase()}
+              {users.map((user) => {
+                const isToggling = toggleActiveMutation.isPending && toggleActiveMutation.variables?.id === user.id
+                return (
+                  <tr key={user.id}>
+                    <td>
+                      <div className={styles.userCell}>
+                        <div className={styles.avatar} aria-hidden="true">
+                          {user.full_name.charAt(0).toUpperCase()}
+                        </div>
+                        <span className={styles.userName}>{user.full_name}</span>
                       </div>
-                      <span className={styles.userName}>{user.full_name}</span>
-                    </div>
-                  </td>
-                  <td><span className={styles.emailCell}>{user.email}</span></td>
-                  <td>
-                    {user.is_superuser
-                      ? <span className="badge badge--blue">Administrador</span>
-                      : <span className={styles.rolePlain}>Usuario</span>}
-                  </td>
-                  <td>
-                    <button
-                      className={styles.stateToggle}
-                      onClick={() => handleToggleActive(user)}
-                      disabled={toggleActiveMutation.isPending && toggleActiveMutation.variables?.id === user.id}
-                      title={user.is_active ? 'Desactivar usuario' : 'Activar usuario'}
-                    >
-                      {toggleActiveMutation.isPending && toggleActiveMutation.variables?.id === user.id ? (
-                        <Loader size={16} className={styles.toggleSpinner} />
-                      ) : (
-                        <div className={`${styles.toggleSwitch} ${user.is_active ? styles.toggleActive : ''}`} />
-                      )}
-                    </button>
-                  </td>
-                  <td>
-                    <div className={styles.actionsCell}>
-                      <button
-                        className="action-btn"
-                        onClick={() => openEditModal(user)}
-                        title="Editar usuario"
-                      >
-                        <Edit2 size={14} />
-                      </button>
-                      <button
-                        className="action-btn action-btn--destructive"
-                        onClick={() => requestUserDelete({ id: user.id, name: user.full_name })}
-                        title="Eliminar usuario"
-                      >
-                        <Trash2 size={14} />
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
+                    </td>
+                    <td><span className={styles.emailCell}>{user.email}</span></td>
+                    <td>
+                      {user.is_superuser
+                        ? <span className="badge badge--blue">Administrador</span>
+                        : <span className={styles.rolePlain}>Usuario</span>}
+                    </td>
+                    <td>
+                      <div className={styles.stateCell}>
+                        <button
+                          type="button"
+                          role="switch"
+                          aria-checked={user.is_active}
+                          aria-busy={isToggling}
+                          aria-label={`${user.is_active ? 'Desactivar' : 'Activar'} usuario ${user.full_name}`}
+                          className={styles.stateToggle}
+                          onClick={() => handleToggleActive(user)}
+                          disabled={isToggling}
+                          title={user.is_active ? 'Desactivar usuario' : 'Activar usuario'}
+                        >
+                          {isToggling ? (
+                            <Loader size={16} className={styles.toggleSpinner} aria-hidden="true" />
+                          ) : (
+                            <span className={`${styles.toggleSwitch} ${user.is_active ? styles.toggleActive : ''}`} aria-hidden="true" />
+                          )}
+                        </button>
+                        <span className={styles.stateLabel}>{user.is_active ? 'Activo' : 'Inactivo'}</span>
+                      </div>
+                    </td>
+                    <td>
+                      <div className={styles.actionsCell}>
+                        <button
+                          type="button"
+                          className="action-btn"
+                          onClick={() => openEditModal(user)}
+                          title="Editar usuario"
+                          aria-label={`Editar usuario ${user.full_name}`}
+                        >
+                          <Edit2 size={14} aria-hidden="true" />
+                        </button>
+                        <button
+                          type="button"
+                          className="action-btn action-btn--destructive"
+                          onClick={() => requestUserDelete({ id: user.id, name: user.full_name })}
+                          title="Eliminar usuario"
+                          aria-label={`Eliminar usuario ${user.full_name}`}
+                        >
+                          <Trash2 size={14} aria-hidden="true" />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                )
+              })}
             </tbody>
           </DataTable>
         </DataCard>
