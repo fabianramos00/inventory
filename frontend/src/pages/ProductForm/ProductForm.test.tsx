@@ -392,6 +392,36 @@ describe('ProductForm', () => {
     expect(await screen.findByRole('status', { name: 'Cargando producto' })).toBeTruthy()
   })
 
+  it('exposes the create fields by their accessible names', async () => {
+    renderProductForm('/inventory/create')
+
+    await screen.findByRole('heading', { name: 'Registro de producto' })
+
+    expect(screen.getByRole('textbox', { name: 'Nombre' })).toBeTruthy()
+    expect(screen.getByRole('textbox', { name: 'Tamaño' })).toBeTruthy()
+    expect(screen.getByRole('textbox', { name: 'Precio de venta' })).toBeTruthy()
+    expect(screen.getByRole('textbox', { name: 'Costo' })).toBeTruthy()
+    expect(screen.getByRole('textbox', { name: 'Cantidad inicial' })).toBeTruthy()
+    expect(screen.getByRole('textbox', { name: 'Cantidad mínima' })).toBeTruthy()
+    expect(screen.queryByRole('textbox', { name: 'SKU' })).toBeNull()
+  })
+
+  it('exposes the edit fields by their accessible names, including SKU', async () => {
+    renderProductForm()
+
+    await screen.findByRole('heading', { name: 'Martillo' })
+    fireEvent.click(screen.getByRole('button', { name: 'Editar' }))
+
+    expect(screen.getByRole('textbox', { name: 'Nombre' })).toBeTruthy()
+    expect(screen.getByRole('textbox', { name: 'SKU' })).toBeTruthy()
+    expect(screen.getByRole('textbox', { name: 'Tamaño' })).toBeTruthy()
+    expect(screen.getByRole('textbox', { name: 'Precio de venta' })).toBeTruthy()
+    expect(screen.getByRole('textbox', { name: 'Costo' })).toBeTruthy()
+    expect(screen.getByRole('textbox', { name: 'Stock actual' })).toBeTruthy()
+    expect(screen.getByRole('textbox', { name: 'Cantidad mínima' })).toBeTruthy()
+    expect(screen.queryByRole('textbox', { name: 'Cantidad inicial' })).toBeNull()
+  })
+
   it('sends only known fields when creating a brand from the modal', async () => {
     renderProductForm()
 

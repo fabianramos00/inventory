@@ -812,6 +812,14 @@ describe('SaleForm create layout', () => {
     expect(save.closest(`.${formStyles.rightColumn}`)).toBeTruthy()
   })
 
+  it('exposes the amount paid input as a textbox named Monto pagado', () => {
+    renderSale('/sales/create')
+
+    expect(screen.getByRole('textbox', { name: 'Monto pagado' })).toBe(
+      document.getElementById('create-amount-paid'),
+    )
+  })
+
   it('announces the receipt total through a live region', () => {
     const { container } = renderSale('/sales/create')
 
