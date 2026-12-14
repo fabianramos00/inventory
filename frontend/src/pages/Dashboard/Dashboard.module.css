@@ -31,8 +31,7 @@
 .railCard,
 .receivablesCard,
 .tableCard {
-  background-color: var(--glass-panel-bg);
-  background-image: var(--glass-sheen);
+  background: var(--glass-sheen), var(--glass-panel-bg);
 }
 
 /* ── Dashboard hierarchy: trend → operations → follow-up ─────── */
@@ -464,7 +463,7 @@
 }
 
 .skeletonCard {
-  background-color: var(--glass-panel-bg-strong);
+  background: var(--glass-panel-bg-strong);
   border: 1px solid var(--glass-panel-border);
   border-radius: var(--radius-card);
   box-shadow: var(--glass-panel-highlight), var(--glass-panel-shadow);

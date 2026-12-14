@@ -1,8 +1,7 @@
 .commandBar {
   position: relative;
   z-index: 10;
-  background-color: var(--glass-panel-bg);
-  background-image: var(--glass-sheen);
+  background: var(--glass-sheen), var(--glass-panel-bg);
   border: 1px solid var(--glass-panel-border);
   border-radius: var(--radius-card);
   padding: 12px;

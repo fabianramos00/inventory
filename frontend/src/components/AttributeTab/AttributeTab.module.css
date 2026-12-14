@@ -31,7 +31,7 @@
 }
 
 .tableCard {
-  background-color: var(--glass-panel-bg-strong);
+  background: var(--glass-panel-bg-strong);
   border-radius: var(--radius-card);
   overflow: hidden;
   border: 1px solid var(--glass-panel-border);

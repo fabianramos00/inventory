@@ -22,7 +22,7 @@
   gap: 12px;
   min-width: 0;
   padding: var(--card-pad);
-  background-color: var(--glass-panel-bg);
+  background: var(--glass-panel-bg);
   border: 1px solid var(--glass-panel-border);
   border-radius: var(--radius-card);
   box-shadow: var(--glass-panel-highlight);
@@ -126,7 +126,7 @@
   gap: 12px;
   padding: 48px 16px;
   text-align: center;
-  background-color: var(--glass-panel-bg);
+  background: var(--glass-panel-bg);
   border: 1px solid var(--glass-panel-border-soft);
   border-radius: var(--radius-card);
   box-shadow: var(--glass-panel-highlight);

@@ -1,8 +1,7 @@
 .kpiStrip {
   display: grid;
   grid-template-columns: var(--kpi-template, repeat(4, minmax(0, 1fr)));
-  background-color: var(--glass-panel-bg);
-  background-image: var(--glass-sheen);
+  background: var(--glass-sheen), var(--glass-panel-bg);
   border: 1px solid var(--glass-panel-border);
   border-radius: var(--radius-card);
   box-shadow: var(--glass-panel-highlight), var(--glass-panel-shadow);

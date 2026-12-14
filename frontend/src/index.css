@@ -117,43 +117,43 @@
   --receipt-bg: #0D1828;
   --scrim: rgba(5, 11, 20, 0.66);
 
-  /* Glass material */
-  --glass-panel-bg: rgba(250, 252, 255, 0.88);
-  --glass-panel-bg-strong: rgba(250, 252, 255, 0.92);
-  --glass-panel-border: rgba(255, 255, 255, 0.62);
+  /* Glass material — one recipe, two exposures (lit content / smoked chrome) */
+  --glass-panel-bg: linear-gradient(180deg, rgba(250, 252, 255, 0.94), rgba(242, 247, 253, 0.90));
+  --glass-panel-bg-strong: linear-gradient(180deg, rgba(250, 252, 255, 0.95), rgba(244, 248, 253, 0.93));
+  --glass-panel-border: rgba(196, 214, 240, 0.30);
   --glass-panel-border-soft: rgba(23, 38, 61, 0.10);
-  --glass-panel-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.94);
-  --glass-panel-shadow: 0 18px 48px -32px rgba(3, 8, 18, 0.72);
-  --glass-panel-filter: blur(18px) saturate(150%);
-  --glass-panel-filter-sm: blur(14px) saturate(150%);
-  --glass-filter-header: blur(14px) saturate(150%);
-  --glass-sheen: linear-gradient(135deg, rgba(255, 255, 255, 0.46) 0%, rgba(255, 255, 255, 0) 55%);
+  --glass-panel-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.70);
+  --glass-panel-shadow: 0 24px 60px -32px rgba(3, 8, 18, 0.55);
+  --glass-panel-filter: blur(20px) saturate(125%);
+  --glass-panel-filter-sm: blur(14px) saturate(125%);
+  --glass-filter-header: blur(14px) saturate(125%);
+  --glass-sheen: linear-gradient(152deg, rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0) 46%);
 
   --glass-chrome-from: rgba(15, 27, 45, 0.80);
   --glass-chrome-to: rgba(8, 15, 25, 0.92);
   --glass-chrome-bg: linear-gradient(180deg, var(--glass-chrome-from) 0%, var(--glass-chrome-to) 100%);
-  --glass-chrome-border: rgba(196, 214, 240, 0.16);
+  --glass-chrome-border: rgba(196, 214, 240, 0.18);
   --glass-chrome-filter: blur(20px) saturate(125%);
   --glass-chrome-filter-sm: blur(16px) saturate(125%);
-  --glass-rim: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  --glass-rim: inset 0 1px 0 rgba(255, 255, 255, 0.14);
 
-  --glass-overlay-bg: rgba(250, 252, 255, 0.96);
-  --glass-overlay-filter: blur(24px) saturate(130%);
-  --glass-sheet-filter: blur(16px) saturate(130%);
+  --glass-overlay-bg: linear-gradient(180deg, rgba(250, 252, 255, 0.97), rgba(246, 249, 253, 0.96));
+  --glass-overlay-filter: blur(20px) saturate(125%);
+  --glass-sheet-filter: blur(16px) saturate(125%);
   --glass-overlay-shadow: 0 32px 80px -32px rgba(3, 8, 18, 0.82);
 
-  --glass-dark-bg: rgba(11, 22, 38, 0.92);
-  --glass-dark-border: rgba(196, 214, 240, 0.20);
-  --glass-dark-filter: blur(16px) saturate(130%);
+  --glass-dark-bg: linear-gradient(180deg, rgba(16, 29, 48, 0.94), rgba(9, 17, 29, 0.96));
+  --glass-dark-border: rgba(196, 214, 240, 0.18);
+  --glass-dark-filter: blur(16px) saturate(125%);
 
-  --glass-popover-bg: rgba(252, 253, 255, 0.98);
-  --glass-popover-border: rgba(23, 38, 61, 0.12);
+  --glass-popover-bg: rgba(251, 253, 255, 0.98);
+  --glass-popover-border: rgba(196, 214, 240, 0.30);
   --glass-popover-shadow: 0 18px 44px -24px rgba(3, 8, 18, 0.62);
 
-  --table-head-bg: #FBFCFE;
+  --table-head-bg: #F5F8FC;
   /* Opaque equivalent of the card glass so the pinned column matches body cells. */
-  --table-pinned-bg: #E8ECF0;
-  --table-pinned-hover-bg: #DFE3E7;
+  --table-pinned-bg: #E3E9F1;
+  --table-pinned-hover-bg: #DAE1EA;
   --table-rule: rgba(23, 38, 61, 0.10);
   --table-row-hover: rgba(17, 19, 21, 0.045);
 
@@ -667,16 +667,15 @@
 @media (prefers-reduced-transparency: reduce) {
   :root {
     --scrim: var(--dark-ground);
-    --glass-panel-bg: #FBFCFE;
-    --glass-panel-bg-strong: #FBFCFE;
-    --glass-overlay-bg: #FBFCFE;
-    --glass-popover-bg: #FCFDFF;
+    --glass-panel-bg: #F7FAFE;
+    --glass-panel-bg-strong: #F7FAFE;
+    --glass-overlay-bg: #F7FAFE;
+    --glass-popover-bg: #F7FAFE;
     --glass-dark-bg: #0B1626;
+    --glass-sheen: none;
     --glass-chrome-from: #0F1B2D;
     --glass-chrome-to: #080F19;
     --glass-chrome-bg: linear-gradient(180deg, var(--glass-chrome-from) 0%, var(--glass-chrome-to) 100%);
-    --table-pinned-bg: #FBFCFE;
-    --table-pinned-hover-bg: #F1F2F4;
   }
 
   *,
@@ -689,16 +688,15 @@
 
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   :root {
-    --glass-panel-bg: #FBFCFE;
-    --glass-panel-bg-strong: #FBFCFE;
-    --glass-overlay-bg: #FBFCFE;
-    --glass-popover-bg: #FCFDFF;
+    --glass-panel-bg: #F7FAFE;
+    --glass-panel-bg-strong: #F7FAFE;
+    --glass-overlay-bg: #F7FAFE;
+    --glass-popover-bg: #F7FAFE;
     --glass-dark-bg: #0B1626;
+    --glass-sheen: none;
     --glass-chrome-from: #0F1B2D;
     --glass-chrome-to: #080F19;
     --glass-chrome-bg: linear-gradient(180deg, var(--glass-chrome-from) 0%, var(--glass-chrome-to) 100%);
-    --table-pinned-bg: #FBFCFE;
-    --table-pinned-hover-bg: #F1F2F4;
   }
 }
 
