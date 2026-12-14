@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import Inventory from './Inventory'
@@ -53,6 +53,20 @@ function renderInventory() {
 describe('Inventory products', () => {
   beforeEach(() => {
     mocks.useInventory.mockReset().mockImplementation(() => baseResult())
+  })
+
+  it('roots the breadcrumb at Gestión instead of the active tab label', () => {
+    renderInventory()
+
+    const breadcrumb = () => screen.getByRole('navigation', { name: 'Migas de pan' })
+    expect(within(breadcrumb()).getByText('Gestión')).toBeTruthy()
+    expect(breadcrumb().querySelector('[aria-current="page"]')?.textContent).toBe('Gestión')
+    expect(within(breadcrumb()).queryByText('Productos')).toBeNull()
+
+    // Attribute tabs keep the same root; they do not replace it with their label.
+    fireEvent.click(screen.getByRole('button', { name: 'Categorías' }))
+    expect(breadcrumb().querySelector('[aria-current="page"]')?.textContent).toBe('Gestión')
+    expect(within(breadcrumb()).queryByText('Categorías')).toBeNull()
   })
 
   it('renders stock, threshold, relations and the measurement-unit fallback', async () => {

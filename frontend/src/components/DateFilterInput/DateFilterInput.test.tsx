@@ -126,6 +126,29 @@ describe('DateFilterInput', () => {
     expect(year.value).toBe('2026')
   })
 
+  it('marks the wrapper focus-restored when the calendar closes back onto its button', () => {
+    const { container } = render(<Harness initial="2026-01-15" />)
+    const wrapper = container.firstElementChild as HTMLElement
+    const field = wrapper.querySelector(':scope > div') as HTMLElement
+
+    expect(wrapper.getAttribute('data-focus-restored')).toBe('false')
+    expect(wrapper.getAttribute('data-calendar-open')).toBe('false')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Seleccionar fecha inicio: 15/01/2026' }))
+    expect(wrapper.getAttribute('data-calendar-open')).toBe('true')
+
+    fireEvent.click(container.ownerDocument.querySelector('[data-day="2026-01-20"] button')!)
+
+    expect(wrapper.getAttribute('data-focus-restored')).toBe('true')
+    expect(wrapper.getAttribute('data-calendar-open')).toBe('false')
+    // The restored focus lands on the calendar button inside the field, the
+    // element the ring is scoped to.
+    expect(field.contains(document.activeElement)).toBe(true)
+
+    fireEvent.blur(screen.getByRole('button', { name: /Seleccionar fecha inicio/ }))
+    expect(wrapper.getAttribute('data-focus-restored')).toBe('false')
+  })
+
   it('closes on Escape and restores focus to the calendar button', () => {
     render(<DateFilterInput value="2026-01-15" onChange={vi.fn()} label="Fecha inicio" />)
     const button = screen.getByRole('button', { name: 'Seleccionar fecha inicio: 15/01/2026' })

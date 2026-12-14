@@ -105,19 +105,24 @@ test('3 FilterSelect trigger mouse click shows no ring', async ({ page }) => {
   expect(s.outlineStyle).toBe('none')
 })
 
-test('4 date group segment focus shows group ring; segments no ring', async ({ page }) => {
+test('4 date group segment focus rings the field container; wrapper and segments no ring', async ({ page }) => {
   await bootstrap(page)
   await mockApi(page, salesRoutes())
   await page.goto('/#/sales')
   const group = page.locator('[class*="dateFilterInput"]').first()
+  // The ring is scoped to .field (the bordered input container), not the
+  // wrapper that also holds the label.
+  const field = group.locator('div').first()
   const segment = page.getByRole('textbox', { name: 'Fecha inicio día' })
   await page.keyboard.press('Tab')
   await segment.focus()
-  const g = await computed(group, ['outlineWidth', 'outlineStyle', 'outlineColor', 'outlineOffset'])
-  expect(g.outlineWidth).toBe('2px')
-  expect(g.outlineStyle).toBe('solid')
-  expect(g.outlineColor).toBe('rgb(95, 99, 104)')
-  expect(g.outlineOffset).toBe('2px')
+  const f = await computed(field, ['outlineWidth', 'outlineStyle', 'outlineColor', 'outlineOffset'])
+  expect(f.outlineWidth).toBe('2px')
+  expect(f.outlineStyle).toBe('solid')
+  expect(f.outlineColor).toBe('rgb(95, 99, 104)')
+  expect(f.outlineOffset).toBe('2px')
+  const g = await computed(group, ['outlineStyle'])
+  expect(g.outlineStyle).toBe('none')
   const seg = await computed(segment, ['outlineStyle'])
   expect(seg.outlineStyle).toBe('none')
 })
@@ -146,20 +151,24 @@ test('5 date group while calendar open has no group ring; focused day inset', as
   expect(d.outlineOffset).toBe('-2px')
 })
 
-test('6 calendar closes on Escape restores ring', async ({ page }) => {
+test('6 calendar closes on Escape restores ring on the field container', async ({ page }) => {
   await bootstrap(page)
   await mockApi(page, salesRoutes())
   await page.goto('/#/sales')
   const group = page.locator('[class*="dateFilterInput"]').first()
+  const field = group.locator('div').first()
   const calendarButton = page.getByRole('button', { name: 'Seleccionar fecha inicio' })
   await calendarButton.click()
   const dialog = page.getByRole('dialog', { name: 'Fecha inicio' })
   await expect(dialog).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(dialog).toBeHidden()
-  await expect.poll(async () => (await computed(group, ['outlineStyle'])).outlineStyle).toBe('solid')
-  const g = await computed(group, ['outlineWidth'])
-  expect(g.outlineWidth).toBe('2px')
+  await expect.poll(async () => (await computed(field, ['outlineStyle'])).outlineStyle).toBe('solid')
+  const f = await computed(field, ['outlineWidth', 'outlineOffset'])
+  expect(f.outlineWidth).toBe('2px')
+  expect(f.outlineOffset).toBe('2px')
+  const g = await computed(group, ['outlineStyle'])
+  expect(g.outlineStyle).toBe('none')
 })
 
 test('7 menu option keyboard focus uses inset ring', async ({ page }) => {

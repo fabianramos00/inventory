@@ -208,6 +208,17 @@ describe('ClientDetail', () => {
     expect(screen.getByRole('region', { name: 'Historial de pagos' })).toBeTruthy()
   })
 
+  it('shows the Clientes / Cliente breadcrumb with only the leaf marked as current', () => {
+    renderDetail()
+
+    const breadcrumb = screen.getByRole('navigation', { name: 'Migas de pan' })
+    expect(within(breadcrumb).getByText('Clientes')).toBeTruthy()
+    const active = within(breadcrumb).getByText('Cliente')
+    expect(active.getAttribute('aria-current')).toBe('page')
+    expect(within(breadcrumb).getByText('Clientes').getAttribute('aria-current')).toBeNull()
+    expect(breadcrumb.querySelector('[aria-hidden="true"]')?.textContent).toBe('/')
+  })
+
   it('shows the header, contact data and debt in red, or Sin deuda at zero', () => {
     const { unmount } = renderDetail()
 
