@@ -52,12 +52,12 @@ migrated. Do not add a second token for a value that already exists.
 | KPI strip | Lit, one smoked lead cell | 1px steel hairline | 12px | rim + soft glass shadow |
 | Control | Solid light | 1px `--control-border` | 8px | none |
 | Badge/chip | Solid light | none | 4px | none |
-| Dropdown/popover, calendar | Overlay | 1px steel hairline | 8px | `--shadow-float` |
-| Modal | Overlay | 1px steel hairline + top light | 16px | `--shadow-modal` |
-| Item card | Solid light, never glass-on-glass | 1px `--border` | 8px | none |
+| Dropdown/popover, calendar | Overlay | 1px steel hairline | 8px | `--glass-overlay-shadow` |
+| Modal | Overlay | 1px steel hairline + top light | 16px | `--glass-overlay-shadow` |
+| Item card | Solid light, never glass-on-glass | 1px `--glass-panel-border` | 8px | none |
 | Receipt / total band | Smoked | 1px smoked hairline | 12px | glass rim |
 | Sidebar rail / mobile top bar | Smoked chrome | 1px smoked hairline | 20 / 0 | soft shadow |
-| Mobile navigation sheet | Lit overlay | 1px right steel hairline | 0 | `--shadow-float` |
+| Mobile navigation sheet | Lit overlay | 1px right steel hairline | 0 | `--glass-overlay-shadow` |
 
 Glass panels share one soft shadow; only overlays float.
 
@@ -319,10 +319,10 @@ Dialogs:
 - Scrim uses `--scrim`; no app-wide backdrop blur.
 - Close button has `aria-label="Cerrar"`.
 - Header: title block top-aligned with the close button (`align-items:
-  flex-start`); `padding-bottom: 12px`, `margin-bottom: 20px`, 1px `--rule`
-  divider. Subline: `margin-top: 4px`, `line-height: 18px`. The 20px margin is
-  the only space between the divider and the first content block; never add
-  `padding-top` to the body.
+  flex-start`); `padding-bottom: 12px`, `margin-bottom: 20px`, 1px
+  `--glass-panel-border-soft` divider. Subline: `margin-top: 4px`,
+  `line-height: 18px`. The 20px margin is the only space between the divider
+  and the first content block; never add `padding-top` to the body.
 - Height: `max-height: calc(100vh - 32px)` with `overflow-y: auto` so the
   dialog never exceeds the 16px scrim padding; the header scrolls with the
   content.
