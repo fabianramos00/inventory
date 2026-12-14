@@ -171,15 +171,10 @@ export default function Inventory() {
     setPage(1)
   }
 
-  const activeLabelMap: Record<string, string> = {
-    productos: 'Productos',
-    ...Object.fromEntries(ATTRIBUTE_TABS.map(t => [t.key, t.label])),
-  }
-
   return (
     <div className={styles.container}>
       <PageHeader
-        activeLabel={activeLabelMap[activeTab] ?? 'Productos'}
+        activeLabel="Gestión"
         title="Inventario Principal"
         action={
           <button

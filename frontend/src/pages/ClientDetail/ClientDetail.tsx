@@ -3,6 +3,7 @@ import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import axios from 'axios'
 import { ChevronLeft, Eye, Mail, Pencil, Phone, Wallet } from 'lucide-react'
 import styles from './ClientDetail.module.css'
+import formStyles from '@/pages/formPage.module.css'
 import listStyles from '@/pages/listPage.module.css'
 import ProgressiveFilters from '@/components/ProgressiveFilters/ProgressiveFilters'
 import DataCard from '@/components/DataCard/DataCard'
@@ -240,6 +241,11 @@ export default function ClientDetail() {
           <section className={styles.headerCard}>
             <div className={styles.identity}>
               {backControl}
+              <nav className={formStyles.breadcrumb} aria-label="Migas de pan">
+                <span>Clientes</span>
+                <span className={formStyles.breadcrumbDivider} aria-hidden="true">/</span>
+                <span className={formStyles.breadcrumbActive} aria-current="page">Cliente</span>
+              </nav>
               <h1 className={styles.title}>{client.name}</h1>
               <div className={styles.metaList}>
                 <span className={styles.metaItem}>CC {client.identity_card || '—'}</span>
