@@ -414,7 +414,7 @@
   gap: 12px;
   padding: 14px 16px;
   background: var(--surface);
-  border: 1px solid var(--border);
+  border: 1px solid var(--glass-panel-border);
   border-radius: var(--radius-control);
   box-shadow: none;
 }
@@ -678,7 +678,7 @@
   border: 1px solid var(--glass-popover-border);
   border-radius: var(--radius-control);
   background: var(--glass-popover-bg);
-  box-shadow: var(--glass-popover-shadow);
+  box-shadow: var(--glass-overlay-shadow);
 }
 
 .productOption {
