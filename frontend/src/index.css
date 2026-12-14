@@ -103,7 +103,6 @@
   /* Dark budget: sidebar rail, mobile bar, receipt, modal scrim */
   --dark-ground: #101D30;
   --dark-surface: #17263D;
-  --dark-anchor-to: #0E1A2B;
   --dark-surface-2: #1E304B;
   --dark-border: rgba(196, 214, 240, 0.14);
   --dark-border-strong: rgba(196, 214, 240, 0.26);
@@ -117,9 +116,10 @@
   --receipt-bg: #0D1828;
   --scrim: rgba(5, 11, 20, 0.66);
 
-  /* Glass material — one recipe, two exposures (lit content / smoked chrome) */
-  --glass-panel-bg: linear-gradient(180deg, rgba(250, 252, 255, 0.94), rgba(242, 247, 253, 0.90));
-  --glass-panel-bg-strong: linear-gradient(180deg, rgba(250, 252, 255, 0.95), rgba(244, 248, 253, 0.93));
+  /* Glass material — one recipe, two exposures (lit content / smoked chrome).
+     The sheen is part of the lit fill so a surface can never stack a second one. */
+  --glass-panel-bg: var(--glass-sheen), linear-gradient(180deg, rgba(250, 252, 255, 0.94), rgba(242, 247, 253, 0.90));
+  --glass-panel-bg-strong: var(--glass-sheen), linear-gradient(180deg, rgba(250, 252, 255, 0.95), rgba(244, 248, 253, 0.93));
   --glass-panel-border: rgba(196, 214, 240, 0.30);
   --glass-panel-border-soft: rgba(23, 38, 61, 0.10);
   --glass-panel-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.70);
