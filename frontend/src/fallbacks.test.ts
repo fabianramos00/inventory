@@ -20,7 +20,6 @@ const OPAQUE_MATERIAL = [
   '--glass-sheen: none',
   '--glass-dark-bg: #0B1626',
   '--glass-chrome-bg: #0E1A2B',
-  '--glass-chrome-surface: #0E1A2B',
   '--glass-panel-filter: none',
   '--glass-panel-filter-sm: none',
   '--glass-filter-header: none',
