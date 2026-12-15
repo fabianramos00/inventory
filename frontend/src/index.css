@@ -76,7 +76,7 @@
   --accent-soft: rgba(250, 204, 21, 0.12);
 
   /* Semantic */
-  --success-ink: #047857;
+  --success-ink: #065F46;
   --success-bg: #ECFDF5;
   --warning-ink: #A34708;
   --warning-bg: #FFFBEB;
@@ -129,11 +129,9 @@
   --glass-filter-header: blur(14px) saturate(125%);
   --glass-sheen: linear-gradient(152deg, rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0) 46%);
 
-  --glass-chrome-from: rgba(15, 27, 45, 0.80);
-  --glass-chrome-to: rgba(8, 15, 25, 0.92);
+  --glass-chrome-from: rgba(15, 27, 45, 0.84);
+  --glass-chrome-to: rgba(8, 15, 25, 0.94);
   --glass-chrome-bg: linear-gradient(180deg, var(--glass-chrome-from) 0%, var(--glass-chrome-to) 100%);
-  /* The rail relies on its blur for the smoked fill; fallbacks paint it solid. */
-  --glass-chrome-surface: transparent;
   --glass-chrome-border: rgba(196, 214, 240, 0.18);
   --glass-chrome-filter: blur(20px) saturate(125%);
   --glass-chrome-filter-sm: blur(16px) saturate(125%);
@@ -286,7 +284,6 @@
     --glass-popover-bg: #FBFDFF;
     --glass-dark-bg: #0B1626;
     --glass-chrome-bg: #0E1A2B;
-    --glass-chrome-surface: #0E1A2B;
     --glass-card-bg: #F7FAFE;
     --glass-sheen: none;
     --glass-panel-filter: none;
@@ -697,7 +694,6 @@
     --glass-popover-bg: #F7FAFE;
     --glass-dark-bg: #0B1626;
     --glass-chrome-bg: #0E1A2B;
-    --glass-chrome-surface: #0E1A2B;
     --glass-card-bg: #F7FAFE;
     --glass-sheen: none;
   }
@@ -729,7 +725,6 @@
     --glass-popover-bg: #F7FAFE;
     --glass-dark-bg: #0B1626;
     --glass-chrome-bg: #0E1A2B;
-    --glass-chrome-surface: #0E1A2B;
     --glass-card-bg: #F7FAFE;
     --glass-sheen: none;
   }
@@ -760,7 +755,6 @@
     --glass-popover-bg: Canvas;
     --glass-dark-bg: Canvas;
     --glass-chrome-bg: Canvas;
-    --glass-chrome-surface: Canvas;
     --glass-panel-border: CanvasText;
     --glass-panel-border-soft: CanvasText;
     --glass-chrome-border: CanvasText;
