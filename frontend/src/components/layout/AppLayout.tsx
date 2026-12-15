@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { Outlet, useLocation } from 'react-router-dom'
 import { Menu } from 'lucide-react'
+import { useDialogFocus } from '@/hooks/useDialogFocus'
 import Sidebar from './Sidebar'
 import styles from './AppLayout.module.css'
 
@@ -20,6 +21,8 @@ export default function AppLayout() {
     setIsMobileMenuOpen(false)
     if (returnFocus) menuButtonRef.current?.focus()
   }, [])
+
+  const mobileNavRef = useDialogFocus(closeMobileMenu, isMobileMenuOpen)
 
   useEffect(() => {
     const saved = localStorage.getItem('sidebarCollapsed')
@@ -46,17 +49,10 @@ export default function AppLayout() {
     if (!isMobileMenuOpen) return
     const previousOverflow = document.body.style.overflow
     document.body.style.overflow = 'hidden'
-    function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === 'Escape') {
-        closeMobileMenu()
-      }
-    }
-    document.addEventListener('keydown', handleKeyDown)
     return () => {
       document.body.style.overflow = previousOverflow
-      document.removeEventListener('keydown', handleKeyDown)
     }
-  }, [isMobileMenuOpen, closeMobileMenu])
+  }, [isMobileMenuOpen])
 
   useEffect(() => {
     if (!isScrimClosing) return
@@ -147,12 +143,14 @@ export default function AppLayout() {
         />
       )}
 
-      <Sidebar
-        isMobileMenuOpen={isMobileMenuOpen}
-        closeMobileMenu={closeMobileMenu}
-        isCollapsed={effectiveSidebarCollapsed}
-        toggleCollapse={toggleSidebar}
-      />
+      <div ref={mobileNavRef}>
+        <Sidebar
+          isMobileMenuOpen={isMobileMenuOpen}
+          closeMobileMenu={closeMobileMenu}
+          isCollapsed={effectiveSidebarCollapsed}
+          toggleCollapse={toggleSidebar}
+        />
+      </div>
 
       <main className={styles.main} data-collapsed={effectiveSidebarCollapsed}>
         <div id="main-content" className={styles.content} tabIndex={-1}>
