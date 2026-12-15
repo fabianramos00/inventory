@@ -1,6 +1,6 @@
 module inventory-desktop
 
-go 1.26.8
+go 1.26.12
 
 require (
 	github.com/glebarez/sqlite v1.11.0
