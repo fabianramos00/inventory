@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { ChevronLeft, Pencil, Loader, Check, X, Trash2 } from 'lucide-react'
 import { useQueryClient } from '@tanstack/react-query'
@@ -127,7 +127,7 @@ export default function ProductForm() {
     },
   })
 
-  function populateForm(p: Product) {
+  const populateForm = useCallback((p: Product) => {
     setValue('name', p.name)
     setValue('sku', p.sku)
     if (p.category) {
@@ -166,13 +166,13 @@ export default function ProductForm() {
     // Rebase the dirty baseline on the populated values so Cancelar/save leave
     // the form clean without rewriting the inputs.
     reset(getValues(), { keepValues: true })
-  }
+  }, [getValues, reset, setValue])
 
   useEffect(() => {
     if (!isCreateMode && productData) {
       populateForm(productData)
     }
-  }, [isCreateMode, productData])
+  }, [isCreateMode, productData, populateForm])
 
   async function submitCreateEntity(values: Record<string, string>): Promise<FilterOption> {
     switch (activeModal) {
