@@ -1204,7 +1204,6 @@ export default function SaleForm() {
                       <div className={styles.selectWithAction} ref={clientFieldRef}>
                         <SearchSelect
                           label="Cliente"
-                          placeholder="Sin cliente"
                           emptyLabel="Sin cliente"
                           className={styles.formSelect}
                           value={clientId}
@@ -1243,7 +1242,6 @@ export default function SaleForm() {
                         <div className={styles.selectWithAction} ref={clientFieldRef}>
                           <SearchSelect
                             label="Cliente"
-                            placeholder="Sin cliente"
                             emptyLabel="Sin cliente"
                             className={styles.formSelect}
                             value={clientId}

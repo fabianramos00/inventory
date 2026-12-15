@@ -695,7 +695,6 @@ export default function OrderForm() {
                     <div className={styles.selectWithAction} ref={providerFieldRef}>
                       <SearchSelect
                         label="Proveedor"
-                        placeholder="Sin proveedor"
                         emptyLabel="Sin proveedor"
                         className={styles.formSelect}
                         value={providerId}

@@ -123,7 +123,6 @@ export default function Sidebar({ isMobileMenuOpen, closeMobileMenu, isCollapsed
                       className={({ isActive }) =>
                         `${styles.navLink} ${isActive ? styles.navLinkActive : ''}`
                       }
-                      title={isCollapsed ? item.label : undefined}
                       aria-label={item.label}
                       data-label={item.label}
                     >

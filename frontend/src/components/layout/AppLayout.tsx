@@ -98,8 +98,6 @@ export default function AppLayout() {
   useEffect(() => {
     if (typeof window.matchMedia !== 'function') return
     const media = window.matchMedia('(min-width: 768px) and (max-width: 1023px)')
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- synchronize responsive rail semantics
-    setIsMediumRail(media.matches)
     const handleChange = (event: MediaQueryListEvent) => setIsMediumRail(event.matches)
     media.addEventListener('change', handleChange)
     return () => media.removeEventListener('change', handleChange)

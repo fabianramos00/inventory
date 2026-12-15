@@ -17,7 +17,6 @@ interface SearchSelectProps {
   specialOption?: { value: number; label: string }
   selectedOption?: FilterOption
   filterKey?: string
-  placeholder?: string
   className?: string
   ariaLabel?: string
 }

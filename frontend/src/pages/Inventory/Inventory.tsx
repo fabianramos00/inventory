@@ -113,6 +113,12 @@ const fetchBrands = (search: string) =>
 
 const VALID_TABS = ['productos', 'categorias', 'marcas', 'materiales', 'unidades'] as const
 
+const AVAILABILITY_OPTIONS = [
+  { value: 'in_stock', label: 'En Stock' },
+  { value: 'low_stock', label: 'Stock Bajo' },
+  { value: 'out_of_stock', label: 'Sin Stock' },
+]
+
 export default function Inventory() {
   const navigate = useNavigate()
   const location = useLocation()
@@ -255,12 +261,12 @@ export default function Inventory() {
            }
           secondary={
             <>
-               <FilterSelect filterKey="availability" label="Disponibilidad" value={selectedAvailability} onChange={v => { setSelectedAvailability(v); setPage(1) }} options={[{ value: 'in_stock', label: 'En Stock' }, { value: 'low_stock', label: 'Stock Bajo' }, { value: 'out_of_stock', label: 'Sin Stock' }]} emptyLabel="Todas" />
+               <FilterSelect filterKey="availability" label="Disponibilidad" value={selectedAvailability} onChange={v => { setSelectedAvailability(v); setPage(1) }} options={AVAILABILITY_OPTIONS} emptyLabel="Todas" />
             </>
           }
            activeFilters={[
             ...(search ? [{ key: 'search', label: 'Buscar', value: search, onRemove: () => { setSearch(''); setPage(1) } }] : []),
-            ...(selectedAvailability ? [{ key: 'availability', label: 'Disponibilidad', value: ({ in_stock: 'En Stock', low_stock: 'Stock Bajo', out_of_stock: 'Sin Stock' } as Record<string, string>)[selectedAvailability], onRemove: () => { setSelectedAvailability(''); setPage(1) } }] : []),
+            ...(selectedAvailability ? [{ key: 'availability', label: 'Disponibilidad', value: AVAILABILITY_OPTIONS.find(option => option.value === selectedAvailability)?.label ?? selectedAvailability, onRemove: () => { setSelectedAvailability(''); setPage(1) } }] : []),
              ...(selectedCategory ? [{ key: 'category', label: 'Categoría', value: selectedCategoryLabel || `#${selectedCategory}`, onRemove: () => { setSelectedCategory(''); setSelectedCategoryLabel(''); setPage(1) } }] : []),
              ...(selectedMaterial ? [{ key: 'material', label: 'Material', value: selectedMaterialLabel || `#${selectedMaterial}`, onRemove: () => { setSelectedMaterial(''); setSelectedMaterialLabel(''); setPage(1) } }] : []),
              ...(selectedBrand ? [{ key: 'brand', label: 'Marca', value: selectedBrandLabel || `#${selectedBrand}`, onRemove: () => { setSelectedBrand(''); setSelectedBrandLabel(''); setPage(1) } }] : []),
