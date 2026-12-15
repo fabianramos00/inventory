@@ -11,7 +11,7 @@
   overflow: visible;
   border: 1px solid var(--glass-chrome-border);
   border-radius: 20px;
-  background: transparent;
+  background: var(--glass-chrome-surface);
   box-shadow: var(--glass-rim), 0 24px 60px -28px rgba(3, 8, 18, 0.85);
   -webkit-backdrop-filter: var(--glass-chrome-filter);
   backdrop-filter: var(--glass-chrome-filter);
@@ -25,7 +25,7 @@
   inset: 0;
   border-radius: inherit;
   pointer-events: none;
-  background: linear-gradient(152deg, rgba(255, 255, 255, 0.09) 0%, rgba(255, 255, 255, 0) 42%);
+  background: var(--glass-sheen);
 }
 
 .sidebar[data-collapsed='true'] {

@@ -132,6 +132,8 @@
   --glass-chrome-from: rgba(15, 27, 45, 0.80);
   --glass-chrome-to: rgba(8, 15, 25, 0.92);
   --glass-chrome-bg: linear-gradient(180deg, var(--glass-chrome-from) 0%, var(--glass-chrome-to) 100%);
+  /* The rail relies on its blur for the smoked fill; fallbacks paint it solid. */
+  --glass-chrome-surface: transparent;
   --glass-chrome-border: rgba(196, 214, 240, 0.18);
   --glass-chrome-filter: blur(20px) saturate(125%);
   --glass-chrome-filter-sm: blur(16px) saturate(125%);
@@ -275,6 +277,26 @@
     --control-h: 44px;
     --row-h: 44px;
     --nav-row: 44px;
+
+    /* Narrow window: no blur, no sheen; fills become opaque. Edge, top
+       light, radius and ink stay, so the material keeps its identity. */
+    --glass-panel-bg: #F7FAFE;
+    --glass-panel-bg-strong: #F7FAFE;
+    --glass-overlay-bg: #F7FAFE;
+    --glass-popover-bg: #FBFDFF;
+    --glass-dark-bg: #0B1626;
+    --glass-chrome-bg: #0E1A2B;
+    --glass-chrome-surface: #0E1A2B;
+    --glass-card-bg: #F7FAFE;
+    --glass-sheen: none;
+    --glass-panel-filter: none;
+    --glass-panel-filter-sm: none;
+    --glass-filter-header: none;
+    --glass-chrome-filter: none;
+    --glass-chrome-filter-sm: none;
+    --glass-overlay-filter: none;
+    --glass-sheet-filter: none;
+    --glass-dark-filter: none;
   }
 }
 
@@ -666,36 +688,50 @@
 @media (prefers-reduced-transparency: reduce) {
   :root {
     --scrim: var(--dark-ground);
+    /* Wholesale opaque fallback: no lit or smoked surface keeps a
+       translucent gradient, blur, or sheen. Edge, top light, radius and
+       ink are untouched. */
     --glass-panel-bg: #F7FAFE;
     --glass-panel-bg-strong: #F7FAFE;
     --glass-overlay-bg: #F7FAFE;
     --glass-popover-bg: #F7FAFE;
     --glass-dark-bg: #0B1626;
+    --glass-chrome-bg: #0E1A2B;
+    --glass-chrome-surface: #0E1A2B;
+    --glass-card-bg: #F7FAFE;
     --glass-sheen: none;
-    --glass-chrome-from: #0F1B2D;
-    --glass-chrome-to: #080F19;
-    --glass-chrome-bg: linear-gradient(180deg, var(--glass-chrome-from) 0%, var(--glass-chrome-to) 100%);
   }
 
   *,
   *::before,
   *::after {
-    backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
+  }
+
+  /* The CSS minifier collapses a prefixed/unprefixed pair into the last
+     declaration, so the standard reset needs its own block. */
+  @supports (backdrop-filter: blur(1px)) {
+    *,
+    *::before,
+    *::after {
+      backdrop-filter: none !important;
+    }
   }
 }
 
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   :root {
+    /* Same opaque fallback as reduced transparency: without a blur the
+       translucent fills have nothing to composite against. */
     --glass-panel-bg: #F7FAFE;
     --glass-panel-bg-strong: #F7FAFE;
     --glass-overlay-bg: #F7FAFE;
     --glass-popover-bg: #F7FAFE;
     --glass-dark-bg: #0B1626;
+    --glass-chrome-bg: #0E1A2B;
+    --glass-chrome-surface: #0E1A2B;
+    --glass-card-bg: #F7FAFE;
     --glass-sheen: none;
-    --glass-chrome-from: #0F1B2D;
-    --glass-chrome-to: #080F19;
-    --glass-chrome-bg: linear-gradient(180deg, var(--glass-chrome-from) 0%, var(--glass-chrome-to) 100%);
   }
 }
 
@@ -709,26 +745,51 @@
     --ink-meta: CanvasText;
     --ink-3: CanvasText;
     --accent: Highlight;
+    --accent-fg: HighlightText;
     --focus-ring: Highlight;
     --surface: Canvas;
     --bg-page: Canvas;
     --surface-hover: Canvas;
     --surface-muted: Canvas;
+    --surface-sunken: Canvas;
+    --surface-press: Canvas;
+    --control-bg: Canvas;
     --glass-panel-bg: Canvas;
     --glass-panel-bg-strong: Canvas;
     --glass-overlay-bg: Canvas;
     --glass-popover-bg: Canvas;
     --glass-dark-bg: Canvas;
     --glass-chrome-bg: Canvas;
+    --glass-chrome-surface: Canvas;
     --glass-panel-border: CanvasText;
     --glass-panel-border-soft: CanvasText;
     --glass-chrome-border: CanvasText;
     --glass-popover-border: CanvasText;
     --glass-dark-border: CanvasText;
+    --glass-panel-filter: none;
+    --glass-panel-filter-sm: none;
+    --glass-filter-header: none;
+    --glass-chrome-filter: none;
+    --glass-chrome-filter-sm: none;
+    --glass-overlay-filter: none;
+    --glass-sheet-filter: none;
+    --glass-dark-filter: none;
     --table-head-bg: Canvas;
     --table-pinned-bg: Canvas;
     --table-pinned-hover-bg: Canvas;
     --table-rule: CanvasText;
+    /* Smoked surfaces and their ink: the dark exposure must stay readable
+       when every surface maps to Canvas. */
+    --dark-ground: Canvas;
+    --dark-surface: Canvas;
+    --dark-surface-2: Canvas;
+    --dark-border: CanvasText;
+    --dark-border-strong: CanvasText;
+    --dark-ink-1: CanvasText;
+    --dark-ink-2: CanvasText;
+    --dark-ink-3: CanvasText;
+    --dark-success: CanvasText;
+    --dark-destructive: CanvasText;
   }
 
   *,

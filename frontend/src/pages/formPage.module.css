@@ -48,23 +48,6 @@
 @media (max-width: 767px) {
   .pageHeader {
     padding: 14px 16px;
-    background: rgba(250, 252, 255, 0.94);
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
-  }
-}
-
-@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  .pageHeader {
-    background: #f3f6fa;
-  }
-}
-
-@media (prefers-reduced-transparency: reduce) {
-  .pageHeader {
-    background: #f3f6fa;
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
   }
 }
 
@@ -1305,5 +1288,13 @@
 
   .skeletonAction {
     width: 96px;
+  }
+}
+
+/* Forced colors: the smoked total band maps to Canvas, so the yellow total
+   must not stay Highlight ink on an unknown system background. */
+@media (forced-colors: active) {
+  .receiptTotalValue {
+    color: CanvasText;
   }
 }

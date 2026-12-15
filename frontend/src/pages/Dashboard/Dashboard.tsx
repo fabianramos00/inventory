@@ -318,7 +318,7 @@ export default function Dashboard() {
         >
           {topDebtors === undefined ? (
             errors.topDebtors ? (
-              <ErrorState message="No se pudieron cargar los saldos por cobrar." onRetry={refetch.topDebtors} />
+              <ErrorState bare message="No se pudieron cargar los saldos por cobrar." onRetry={refetch.topDebtors} />
             ) : (
               <div className={styles.debtSkeleton} aria-hidden="true">
                 {Array.from({ length: 5 }).map((_, i) => (
