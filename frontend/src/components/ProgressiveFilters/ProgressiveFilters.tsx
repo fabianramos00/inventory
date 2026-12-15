@@ -1,8 +1,6 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import CommandBar from '@/components/CommandBar/CommandBar'
-import { useClickOutside } from '@/hooks/useClickOutside'
 import { useDialogFocus } from '@/hooks/useDialogFocus'
-import { floatingMenuOwner } from '@/hooks/useFloatingMenu'
 import styles from './ProgressiveFilters.module.css'
 
 export interface ActiveFilter {
@@ -49,9 +47,7 @@ export default function ProgressiveFilters({
     setOpen(false)
   }
 
-  const mobileDialogRef = useDialogFocus(close, open && isMobile, () => triggerRef.current?.focus())
-  useClickOutside(mobileDialogRef, close, open && isMobile)
-
+  const mobileDialogRef = useDialogFocus(close, open && isMobile)
 
   useEffect(() => {
     if (!open || !isMobile) return
@@ -61,39 +57,6 @@ export default function ProgressiveFilters({
       document.body.style.overflow = previousOverflow
     }
   }, [open, isMobile])
-
-  useEffect(() => {
-    if (!open) return
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        event.preventDefault()
-        close()
-        return
-      }
-       const surface = mobileDialogRef.current
-      if (event.key !== 'Tab' || !surface) return
-      const menuOwner = floatingMenuOwner(event.target as Element | null)
-      if (menuOwner && (!menuOwner.anchor || surface.contains(menuOwner.anchor))) return
-      const focusable = Array.from(surface.querySelectorAll<HTMLElement>(
-        'button:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])',
-      ))
-      if (!focusable.length) return
-      const first = focusable[0]
-      const last = focusable[focusable.length - 1]
-      if (event.shiftKey && document.activeElement === first) {
-        event.preventDefault()
-        last.focus()
-      } else if (!event.shiftKey && document.activeElement === last) {
-        event.preventDefault()
-        first.focus()
-      }
-    }
-    document.addEventListener('keydown', handleKeyDown)
-    requestAnimationFrame(() => {
-              mobileDialogRef.current?.querySelector<HTMLElement>('[data-autofocus]')?.focus()
-    })
-    return () => document.removeEventListener('keydown', handleKeyDown)
-  }, [open, isMobile, mobileDialogRef])
 
   function focusFilter(key: string) {
     const candidates = Array.from(document.querySelectorAll<HTMLElement>(`[data-filter-key="${key}"]`))
