@@ -14,7 +14,7 @@ import FilterSelect from '@/components/FilterSelect/FilterSelect'
 import SearchSelect from '@/components/SearchSelect/SearchSelect'
 import { clientsApi } from '@/lib/api/clients'
 import { PAGE_LIMIT, paymentStatusLabel, paymentStatusBadge, deliveryStatusLabel, paymentMethodLabel } from '@/lib/constants'
-import { formatCurrency, formatDateTime, formatNumber } from '@/lib/utils'
+import { formatCurrency, formatDateTime, formatIsoDate, formatNumber } from '@/lib/utils'
 import { usersApi } from '@/lib/api/users'
 import { useSales } from '@/hooks/useSales'
 import { useDeleteConfirm } from '@/hooks/useDeleteConfirm'
@@ -108,8 +108,8 @@ export default function Sales() {
     ...(selectedUser ? [{ key: 'user', label: 'Usuario', value: selectedUserLabel || `#${selectedUser}`, onRemove: () => { setSelectedUser(''); setSelectedUserLabel(''); setPage(1) } }] : []),
     ...(selectedPaymentMethod ? [{ key: 'method', label: 'Método de pago', value: paymentMethodLabel[selectedPaymentMethod] ?? selectedPaymentMethod, onRemove: () => { setSelectedPaymentMethod(''); setPage(1) } }] : []),
     ...(selectedDeliveryStatus ? [{ key: 'delivery', label: 'Entrega', value: deliveryStatusLabel[selectedDeliveryStatus] ?? selectedDeliveryStatus, onRemove: () => { setSelectedDeliveryStatus(''); setPage(1) } }] : []),
-    ...(startDate ? [{ key: 'start', label: 'Desde', value: startDate.split('-').reverse().join('/'), onRemove: () => { setStartDate(''); setPage(1) } }] : []),
-    ...(endDate ? [{ key: 'end', label: 'Hasta', value: endDate.split('-').reverse().join('/'), onRemove: () => { setEndDate(''); setPage(1) } }] : []),
+    ...(startDate ? [{ key: 'start', label: 'Desde', value: formatIsoDate(startDate), onRemove: () => { setStartDate(''); setPage(1) } }] : []),
+    ...(endDate ? [{ key: 'end', label: 'Hasta', value: formatIsoDate(endDate), onRemove: () => { setEndDate(''); setPage(1) } }] : []),
   ]
   const hasActiveFilters = activeFilters.length > 0
 

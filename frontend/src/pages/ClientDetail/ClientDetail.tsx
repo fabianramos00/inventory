@@ -23,7 +23,7 @@ import {
   paymentStatusBadge,
   paymentStatusLabel,
 } from '@/lib/constants'
-import { formatCurrency, formatDate, formatDateTime } from '@/lib/utils'
+import { formatCurrency, formatDate, formatDateTime, formatIsoDate } from '@/lib/utils'
 import { useClient } from '@/hooks/useClient'
 import { useClientPayments } from '@/hooks/useClientPayments'
 import { useSales } from '@/hooks/useSales'
@@ -307,8 +307,8 @@ export default function ClientDetail() {
                activeFilters={[
                 ...(paymentStatus ? [{ key: 'payment', label: 'Estado de pago', value: paymentStatusLabel[paymentStatus] ?? paymentStatus, onRemove: () => { setPaymentStatus(''); setPage(1) } }] : []),
                 ...(deliveryStatus ? [{ key: 'delivery', label: 'Estado de entrega', value: deliveryStatusLabel[deliveryStatus] ?? deliveryStatus, onRemove: () => { setDeliveryStatus(''); setPage(1) } }] : []),
-                 ...(startDate ? [{ key: 'start', label: 'Desde', value: startDate.split('-').reverse().join('/'), onRemove: () => { setStartDate(''); setPage(1) } }] : []),
-                 ...(endDate ? [{ key: 'end', label: 'Hasta', value: endDate.split('-').reverse().join('/'), onRemove: () => { setEndDate(''); setPage(1) } }] : []),
+                 ...(startDate ? [{ key: 'start', label: 'Desde', value: formatIsoDate(startDate), onRemove: () => { setStartDate(''); setPage(1) } }] : []),
+                 ...(endDate ? [{ key: 'end', label: 'Hasta', value: formatIsoDate(endDate), onRemove: () => { setEndDate(''); setPage(1) } }] : []),
               ]}
               onClear={clearFilters}
             />

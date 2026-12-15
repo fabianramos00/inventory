@@ -11,7 +11,7 @@ import DateFilterInput from '@/components/DateFilterInput/DateFilterInput'
 import FilterSelect from '@/components/FilterSelect/FilterSelect'
 import SearchSelect from '@/components/SearchSelect/SearchSelect'
 import { PAGE_LIMIT, orderStatusLabel, orderStatusBadge, orderPaymentStatusLabel } from '@/lib/constants'
-import { formatCurrency, formatDate } from '@/lib/utils'
+import { formatCurrency, formatDate, formatIsoDate } from '@/lib/utils'
 import { providersApi } from '@/lib/api/providers'
 import ConfirmDeleteModal from '@/components/ConfirmDeleteModal/ConfirmDeleteModal'
 import { useOrders } from '@/hooks/useOrders'
@@ -63,8 +63,8 @@ export default function Orders() {
     ...(selectedProvider ? [{ key: 'provider', label: 'Proveedor', value: selectedProviderLabel || `#${selectedProvider}`, onRemove: () => { setSelectedProvider(''); setSelectedProviderLabel(''); setPage(1) } }] : []),
     ...(selectedStatus ? [{ key: 'status', label: 'Estado', value: orderStatusLabel[selectedStatus] ?? selectedStatus, onRemove: () => { setSelectedStatus(''); setPage(1) } }] : []),
     ...(selectedPaymentStatus ? [{ key: 'payment', label: 'Estado de pago', value: orderPaymentStatusLabel[selectedPaymentStatus] ?? selectedPaymentStatus, onRemove: () => { setSelectedPaymentStatus(''); setPage(1) } }] : []),
-    ...(minDate ? [{ key: 'min', label: 'Desde', value: minDate.split('-').reverse().join('/'), onRemove: () => { setMinDate(''); setPage(1) } }] : []),
-    ...(maxDate ? [{ key: 'max', label: 'Hasta', value: maxDate.split('-').reverse().join('/'), onRemove: () => { setMaxDate(''); setPage(1) } }] : []),
+    ...(minDate ? [{ key: 'min', label: 'Desde', value: formatIsoDate(minDate), onRemove: () => { setMinDate(''); setPage(1) } }] : []),
+    ...(maxDate ? [{ key: 'max', label: 'Hasta', value: formatIsoDate(maxDate), onRemove: () => { setMaxDate(''); setPage(1) } }] : []),
   ]
   const hasActiveFilters = activeFilters.length > 0
 

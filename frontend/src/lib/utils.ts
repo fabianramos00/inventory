@@ -17,6 +17,11 @@ export function formatDate(iso: string) {
   })
 }
 
+/** Date-only `YYYY-MM-DD` values: `formatDate` would parse them as UTC and shift the day in Bogota. */
+export function formatIsoDate(iso: string) {
+  return iso.split('-').reverse().join('/')
+}
+
 export function formatDateTime(iso: string) {
   const date = parseDisplayDate(iso)
   if (!date) return '—'

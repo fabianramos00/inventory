@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatCurrency, formatDate, formatDateTime, formatNumber, getProductStatus } from './utils'
+import { formatCurrency, formatDate, formatDateTime, formatIsoDate, formatNumber, getProductStatus } from './utils'
 
 describe('formatCurrency', () => {
   it('formats COP with Colombian separators and two decimals', () => {
@@ -29,6 +29,12 @@ describe('formatDate', () => {
   it('returns a dash for a missing or unparseable date', () => {
     expect(formatDate('')).toBe('—')
     expect(formatDate('not-a-date')).toBe('—')
+  })
+})
+
+describe('formatIsoDate', () => {
+  it('formats date-only ISO values as DD/MM/YYYY without shifting the day', () => {
+    expect(formatIsoDate('2026-10-24')).toBe('24/10/2026')
   })
 })
 
